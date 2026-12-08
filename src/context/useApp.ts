@@ -1,0 +1,91 @@
+import { createContext, useContext } from 'react';
+import type {
+  NavRoute,
+  PrayerCategory,
+  RecallRating,
+  ReviewTab,
+  SelahStorageState,
+  SessionUserProgress,
+  StudyCard,
+  UserSettings,
+  WeeklyReviewProgress,
+} from '../types';
+import type { DeckStats, GamificationSummary } from '../lib/spacedRepetition';
+
+export interface AppContextValue {
+  state: SelahStorageState;
+  route: NavRoute;
+  navigate: (next: NavRoute, options?: { reviewTab?: ReviewTab }) => void;
+  reviewTab: ReviewTab;
+  setReviewTab: (tab: ReviewTab) => void;
+  activeSessionNumber: number;
+  setActiveSessionNumber: (sessionNum: number) => void;
+  jumpToSession: (sessionNum: number) => void;
+  getSessionProgress: (sessionNum: number) => SessionUserProgress;
+  toggleChapterChecked: (sessionNum: number, chapterKey: string) => void;
+  checkAllSessionChapters: (sessionNum: number) => void;
+  recordQuizAnswer: (sessionNum: number, selectedIndex: number, isCorrect: boolean) => void;
+  saveReflection: (sessionNum: number, text: string) => void;
+  addReadingSeconds: (sessionNum: number, deltaSeconds: number) => void;
+  completeSession: (sessionNum: number) => void;
+  uncompleteSession: (sessionNum: number) => void;
+  saveCustomAiGuide: (sessionNum: number, markdown: string) => void;
+  toggleVideoWatched: (videoId: string) => void;
+  setCustomVideoId: (videoId: string, youtubeId: string | null) => void;
+  saveWeeklyReview: (weekNumber: number, progress: WeeklyReviewProgress) => void;
+  // Pedagogical Study Deck & Drills
+  allStudyCards: StudyCard[];
+  deckStats: DeckStats;
+  reviewStudyCard: (cardId: string, rating: RecallRating) => number;
+  addCustomStudyCard: (input: {
+    frontPrompt: string;
+    backAnswer: string;
+    backExplanation: string;
+    rootOrRef?: string;
+    sessionNumber?: number;
+  }) => void;
+  deleteCustomStudyCard: (cardId: string) => void;
+  recordDrillComplete: (xpBonus?: number) => void;
+  // Reflection, Prayer & Lectio Divina
+  addPrayer: (input: {
+    title: string;
+    body: string;
+    category: PrayerCategory;
+    sessionNumber?: number;
+  }) => void;
+  togglePrayerAnswered: (prayerId: string, answeredNote?: string) => void;
+  deletePrayer: (prayerId: string) => void;
+  logLectioSession: (input: {
+    sessionNumber: number;
+    anchorWord: string;
+    prayerText: string;
+  }) => void;
+  // Settings & Portable State
+  updateSettings: (partial: Partial<UserSettings>) => void;
+  toggleTheme: () => void;
+  recalibrateScheduleToToday: () => void;
+  shiftScheduleByDays: (days: number) => void;
+  exportBackupJson: () => string;
+  importBackupJson: (rawJson: string) => { ok: true } | { ok: false; error: string };
+  resetAllProgress: () => void;
+  graceDrawerOpen: boolean;
+  setGraceDrawerOpen: (open: boolean) => void;
+  // Derived Progress & Calm Gamification
+  completedSessionsCount: number;
+  completedChaptersCount: number;
+  nextUncompletedSessionNumber: number;
+  unlockedReviewWeeks: number[];
+  uncompletedReviewWeeks: number[];
+  graceDriftDays: number;
+  gamification: GamificationSummary;
+}
+
+export const AppContext = createContext<AppContextValue | null>(null);
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error('useApp must be used inside AppProvider');
+  }
+  return ctx;
+}

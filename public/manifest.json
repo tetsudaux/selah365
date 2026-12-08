@@ -1,0 +1,18 @@
+{
+  "name": "Selah365 — 1-Year Bilingual Bible Companion",
+  "short_name": "Selah365",
+  "description": "Read, understand, and retain the entire 66-book Bible in 1 year (260 sessions) through Active Bilingual Immersion: English study guides paired with Spanish Reina-Valera 1960 reading.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#B47B2B",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./selah-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

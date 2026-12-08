@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   SELAH365 DESIGN SYSTEM — "Sacred Editorial & Calm Productivity"
+   Warm Paper (Light) & Deep Ink (Dark)
+   ========================================================================== */
+
+:root {
+  --bg: #FAF8F5;
+  --bg-subtle: #F3EFE8;
+  --surface: #FFFFFF;
+  --surface-hover: #FCFBF9;
+  --border: #E8E3DA;
+  --border-strong: #D6CFC2;
+
+  --ink: #1C1917;
+  --ink-secondary: #57534E;
+  --ink-muted: #78716C;
+
+  /* Warm Ochre / Gold Accent */
+  --accent: #B47B2B;
+  --accent-strong: #92601C; /* WCAG AA >= 4.9:1 with white text & on Warm Paper */
+  --accent-soft: #F5ECD9;
+  --accent-border: #E5D1AA;
+
+  /* Grace Sage */
+  --sage: #3F6A58;
+  --sage-strong: #2F5244;
+  --sage-soft: #E7F1EC;
+  --sage-border: #C5DDD2;
+
+  /* Subtle Editorial Shadows */
+  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 16px rgba(28, 25, 23, 0.03);
+  --shadow-float: 0 8px 30px rgba(28, 25, 23, 0.08), 0 1px 3px rgba(28, 25, 23, 0.05);
+}
+
+.dark {
+  --bg: #111214;
+  --bg-subtle: #16181C;
+  --surface: #181A1E;
+  --surface-hover: #1E2126;
+  --border: #272A30;
+  --border-strong: #353942;
+
+  --ink: #F3F1EC;
+  --ink-secondary: #A1A1AA;
+  --ink-muted: #868692;
+
+  --accent: #D4A154;
+  --accent-strong: #E2B46D;
+  --accent-soft: #262016;
+  --accent-border: #473820;
+
+  --sage: #5B9A7F;
+  --sage-strong: #73B498;
+  --sage-soft: #15241E;
+  --sage-border: #254236;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 18px rgba(0, 0, 0, 0.2);
+  --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--ink);
+    line-height: 1.65;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+/* Editorial Typography & Surfaces */
+.font-serif-editorial {
+  font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+  font-optical-sizing: auto;
+}
+
+.font-mono-meta {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-editorial {
+  max-width: 66ch;
+  line-height: 1.68;
+}
+
+.editorial-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  border-radius: 16px;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.editorial-card-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+/* Smooth fade-up micro-animation */
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+/* Safe area spacing for mobile bottom nav */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* API.Bible inline scripture styling */
+.api-bible-prose p {
+  margin-bottom: 0.85rem;
+  line-height: 1.8;
+}
+.api-bible-prose .v {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72em;
+  vertical-align: super;
+  margin-right: 0.3rem;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
