@@ -53,6 +53,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<SelahStorageState>(() => storageRepository.load());
   const [route, setRoute] = useState<NavRoute>(initialLoc.route);
   const [reviewTab, setReviewTab] = useState<ReviewTab>(initialLoc.reviewTab);
+  const [reflectCardId, setReflectCardId] = useState<string | null>(null);
   const [graceDrawerOpen, setGraceDrawerOpen] = useState(false);
 
   // Persist every state change cleanly
@@ -374,13 +375,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  // === REFLECTION, PRAYER & LECTIO DIVINA ACTIONS ===
+  // === REFLECTION, PRAYER & WORD MEDITATION ACTIONS ===
+  const openReflectWithCard = useCallback(
+    (cardId: string) => {
+      setReflectCardId(cardId);
+      navigate('reflect');
+    },
+    [navigate]
+  );
+
   const addPrayer = useCallback(
     (input: {
       title: string;
       body: string;
       category: PrayerCategory;
       sessionNumber?: number;
+      passageRef?: string;
     }) => {
       const entry = {
         id: `prayer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -389,6 +399,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         category: input.category,
         createdAt: new Date().toISOString(),
         sessionNumber: input.sessionNumber,
+        passageRef: input.passageRef?.trim() || undefined,
         answered: false,
       };
       setState((prev) => ({
@@ -423,13 +434,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logLectioSession = useCallback(
-    (input: { sessionNumber: number; anchorWord: string; prayerText: string }) => {
+    (input: {
+      sessionNumber: number;
+      passageRef: string;
+      anchorWord: string;
+      meditationNote?: string;
+      prayerText: string;
+      sourceKind?: 'today' | 'review';
+    }) => {
       const log = {
         id: `lectio-${Date.now()}`,
         dateIso: getTodayIso(),
         sessionNumber: input.sessionNumber,
+        passageRef: input.passageRef.trim(),
         anchorWord: input.anchorWord.trim(),
+        meditationNote: input.meditationNote?.trim() || undefined,
         prayerText: input.prayerText.trim(),
+        sourceKind: input.sourceKind ?? 'today',
       };
       setState((prev) => ({
         ...prev,
@@ -637,6 +658,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addCustomStudyCard,
     deleteCustomStudyCard,
     recordDrillComplete,
+    reflectCardId,
+    setReflectCardId,
+    openReflectWithCard,
     addPrayer,
     togglePrayerAnswered,
     deletePrayer,

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Eye,
+  Feather,
   Layers,
   Plus,
   RotateCcw,
@@ -27,6 +28,7 @@ export function StudyFlashcardsPanel() {
     reviewStudyCard,
     addCustomStudyCard,
     deleteCustomStudyCard,
+    openReflectWithCard,
   } = useApp();
 
   const [filter, setFilter] = useState<DeckFilter>('DUE');
@@ -394,6 +396,17 @@ export function StudyFlashcardsPanel() {
                 <p className="text-sm text-[var(--ink-secondary)] prose-editorial mx-auto pt-1">
                   {activeCard.backExplanation}
                 </p>
+                <div className="pt-2">
+                  <button
+                    id="flashcard-reflect-btn"
+                    type="button"
+                    onClick={() => openReflectWithCard(activeCard.id)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3 py-1 text-[11px] font-medium text-[var(--sage-strong)] hover:opacity-90 cursor-pointer"
+                  >
+                    <Feather className="h-3 w-3" />
+                    Meditate &amp; Pray on this Word →
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2">

@@ -46,19 +46,26 @@ export interface AppContextValue {
   }) => void;
   deleteCustomStudyCard: (cardId: string) => void;
   recordDrillComplete: (xpBonus?: number) => void;
-  // Reflection, Prayer & Lectio Divina
+  // Reflection, Prayer & Word Meditation
+  reflectCardId: string | null;
+  setReflectCardId: (cardId: string | null) => void;
+  openReflectWithCard: (cardId: string) => void;
   addPrayer: (input: {
     title: string;
     body: string;
     category: PrayerCategory;
     sessionNumber?: number;
+    passageRef?: string;
   }) => void;
   togglePrayerAnswered: (prayerId: string, answeredNote?: string) => void;
   deletePrayer: (prayerId: string) => void;
   logLectioSession: (input: {
     sessionNumber: number;
+    passageRef: string;
     anchorWord: string;
+    meditationNote?: string;
     prayerText: string;
+    sourceKind?: 'today' | 'review';
   }) => void;
   // Settings & Portable State
   updateSettings: (partial: Partial<UserSettings>) => void;

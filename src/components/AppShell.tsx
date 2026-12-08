@@ -42,7 +42,7 @@ const PRIMARY_PILLARS: PillarNavItem[] = [
     route: 'reflect',
     label: 'Reflect & Pray',
     shortLabel: 'Reflect',
-    subtitle: 'Meditate & prayer',
+    subtitle: 'Pray & meditate the Word',
     icon: Feather,
   },
 ];

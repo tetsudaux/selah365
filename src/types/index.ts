@@ -184,8 +184,8 @@ export interface CardMasteryState {
   lastReviewedAt?: string;
 }
 
-// === REFLECTION: PRAYER & MEDITATION ===
-export type PrayerCategory = 'gratitude' | 'guidance' | 'intercession' | 'lament';
+// === REFLECTION: SCRIPTURE MEDITATION & PRAYER ===
+export type PrayerCategory = 'adoration' | 'gratitude' | 'guidance' | 'intercession' | 'lament';
 
 export interface PrayerEntry {
   id: string;
@@ -194,6 +194,8 @@ export interface PrayerEntry {
   category: PrayerCategory;
   createdAt: string;
   sessionNumber?: number;
+  /** Exact Scripture passage or Study Card this prayer grew out of (e.g. "Génesis 1–3 · Salmos 1") */
+  passageRef?: string;
   answered: boolean;
   answeredAt?: string;
   answeredNote?: string;
@@ -203,8 +205,11 @@ export interface LectioSessionLog {
   id: string;
   dateIso: string;
   sessionNumber: number;
+  passageRef: string;
   anchorWord: string;
+  meditationNote?: string;
   prayerText: string;
+  sourceKind?: 'today' | 'review';
 }
 
 // === NAVIGATION & APP STATE ===
