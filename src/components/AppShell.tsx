@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Award,
   BookOpen,
+  Cloud,
   Compass,
   Feather,
   HeartHandshake,
@@ -68,6 +69,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     uncompletedReviewWeeks,
     deckStats,
     gamification,
+    cloudUser,
+    cloudStatus,
+    firebaseConfigSource,
+    signInWithGoogle,
     setGraceDrawerOpen,
   } = useApp();
 
@@ -266,6 +271,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <HeartHandshake className="h-3.5 w-3.5 text-[var(--sage)]" />
             Fell behind? Recalibrate
           </button>
+
+          {/* Google Account / Cloud Sync Quick Button */}
+          <button
+            id="sidebar-cloud-sync-btn"
+            type="button"
+            onClick={() => {
+              if (!cloudUser && firebaseConfigSource !== 'none') {
+                void signInWithGoogle();
+              } else {
+                navigate('settings');
+              }
+            }}
+            className="w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors cursor-pointer"
+            style={{
+              backgroundColor: cloudUser ? 'var(--sage-soft)' : 'var(--surface)',
+              borderColor: cloudUser ? 'var(--sage-border)' : 'var(--border)',
+              color: cloudUser ? 'var(--sage-strong)' : 'var(--ink-secondary)',
+            }}
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <Cloud className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate font-medium">
+                {cloudUser
+                  ? cloudUser.displayName ?? cloudUser.email ?? 'Google Synced'
+                  : firebaseConfigSource !== 'none'
+                  ? 'Sign in with Google'
+                  : 'Connect Google Sync'}
+              </span>
+            </span>
+            {cloudUser && (
+              <span className="font-mono-meta text-[10px] shrink-0">
+                {cloudStatus === 'syncing' ? 'Syncing' : 'Synced'}
+              </span>
+            )}
+          </button>
         </div>
       </aside>
 
@@ -288,7 +328,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              id="mobile-cloud-sync-btn"
+              type="button"
+              onClick={() => navigate('settings')}
+              className="p-2 rounded-xl border cursor-pointer"
+              style={{
+                backgroundColor: cloudUser ? 'var(--sage-soft)' : 'var(--bg)',
+                borderColor: cloudUser ? 'var(--sage-border)' : 'var(--border)',
+                color: cloudUser ? 'var(--sage-strong)' : 'var(--ink-secondary)',
+              }}
+              aria-label={cloudUser ? 'Google Cloud Sync Active' : 'Configure Google Cloud Sync'}
+              title={cloudUser ? `Synced: ${cloudUser.email ?? ''}` : 'Google Cloud Sync'}
+            >
+              <Cloud className="h-4 w-4" />
+            </button>
+
             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-mono-meta font-semibold text-[var(--accent-strong)]">
               <Award className="h-3 w-3" />
               {gamification.totalXp} XP

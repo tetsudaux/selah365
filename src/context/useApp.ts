@@ -11,6 +11,7 @@ import type {
   WeeklyReviewProgress,
 } from '../types';
 import type { DeckStats, GamificationSummary } from '../lib/spacedRepetition';
+import type { CloudSyncStatus, CloudUserProfile } from '../lib/firebaseSync';
 
 export interface AppContextValue {
   state: SelahStorageState;
@@ -67,6 +68,20 @@ export interface AppContextValue {
     prayerText: string;
     sourceKind?: 'today' | 'review';
   }) => void;
+  // Cloud Sync (Firebase Google Auth + Firestore)
+  cloudUser: CloudUserProfile | null;
+  cloudStatus: CloudSyncStatus;
+  cloudError: string | null;
+  lastCloudSyncAt: string | null;
+  firebaseConfigSource: 'runtime' | 'env' | 'none';
+  firebaseProjectId: string | null;
+  signInWithGoogle: () => Promise<void>;
+  signOutGoogle: () => Promise<void>;
+  syncCloudNow: () => Promise<void>;
+  configureFirebaseRuntime: (
+    rawConfig: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  clearFirebaseRuntime: () => Promise<void>;
   // Settings & Portable State
   updateSettings: (partial: Partial<UserSettings>) => void;
   toggleTheme: () => void;

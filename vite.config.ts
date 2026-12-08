@@ -7,4 +7,22 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'firebase',
+              test: /node_modules[\\/]@?firebase/,
+            },
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|lucide-react)/,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

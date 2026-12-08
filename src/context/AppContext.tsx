@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   NavRoute,
   PrayerCategory,
@@ -14,6 +14,22 @@ import { SCHEDULE_260, getSessionByNumber, getSessionsForWeek } from '../data/sc
 import { BUILTIN_STUDY_CARDS } from '../data/studyDeck';
 import { getGraceDriftDays, getTodayIso } from '../lib/dateUtils';
 import {
+  clearRuntimeFirebaseConfig,
+  getActiveFirebaseConfig,
+  parseFirebaseConfigInput,
+  pullCloudState,
+  pushCloudState,
+  resetFirebaseInstance,
+  saveRuntimeFirebaseConfig,
+  signInWithGoogleAccount,
+  signOutGoogleAccount,
+  subscribeCloudState,
+  subscribeGoogleAuth,
+  type CloudSyncStatus,
+  type CloudUserProfile,
+} from '../lib/firebaseSync';
+import { mergeSelahStates, stripLocalSecretsForCloud } from '../lib/stateMerge';
+import {
   computeDeckStats,
   computeGamificationSummary,
   evaluateCardRecall,
@@ -25,6 +41,11 @@ import {
 import { AppContext, type AppContextValue } from './useApp';
 
 const VALID_ROUTES: NavRoute[] = ['today', 'review', 'reflect', 'roadmap', 'settings'];
+
+function serializeForDiff(state: SelahStorageState): string {
+  const clean = stripLocalSecretsForCloud(state);
+  return JSON.stringify({ ...clean, updatedAt: '' });
+}
 
 function resolveInitialLocation(): { route: NavRoute; reviewTab: ReviewTab } {
   if (typeof window === 'undefined') return { route: 'today', reviewTab: 'cards' };
@@ -50,16 +71,157 @@ function resolveInitialLocation(): { route: NavRoute; reviewTab: ReviewTab } {
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const initialLoc = useMemo(() => resolveInitialLocation(), []);
+  const initialFb = useMemo(() => getActiveFirebaseConfig(), []);
+
   const [state, setState] = useState<SelahStorageState>(() => storageRepository.load());
   const [route, setRoute] = useState<NavRoute>(initialLoc.route);
   const [reviewTab, setReviewTab] = useState<ReviewTab>(initialLoc.reviewTab);
   const [reflectCardId, setReflectCardId] = useState<string | null>(null);
   const [graceDrawerOpen, setGraceDrawerOpen] = useState(false);
 
-  // Persist every state change cleanly
+  // Firebase Google Auth & Firestore Cloud Sync state
+  const [fbMeta, setFbMeta] = useState<{
+    source: 'runtime' | 'env' | 'none';
+    projectId: string | null;
+    revision: number;
+  }>({
+    source: initialFb.source,
+    projectId: initialFb.config?.projectId ?? null,
+    revision: 0,
+  });
+  const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(
+    initialFb.config ? 'signed_out' : 'unconfigured'
+  );
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
+
+  const stateRef = useRef<SelahStorageState>(state);
+  const lastSyncedDiffRef = useRef<string>('');
+  const initialCloudHydratedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  // Persist every state change cleanly to localStorage
   useEffect(() => {
     storageRepository.save(state);
   }, [state]);
+
+  // Subscribe to Firebase Google Auth + Firestore real-time state
+  useEffect(() => {
+    if (fbMeta.source === 'none') {
+      return undefined;
+    }
+
+    let snapshotUnsub: (() => void) | null = null;
+    let cancelled = false;
+
+    const authUnsub = subscribeGoogleAuth((user) => {
+      if (cancelled) return;
+      snapshotUnsub?.();
+      snapshotUnsub = null;
+      initialCloudHydratedRef.current = false;
+
+      setCloudUser(user);
+      setCloudError(null);
+
+      if (!user) {
+        setCloudStatus('signed_out');
+        return;
+      }
+
+      setCloudStatus('syncing');
+
+      void (async () => {
+        try {
+          const remote = await pullCloudState(user.uid);
+          if (cancelled) return;
+
+          const localSnapshot = stateRef.current;
+          const merged = remote ? mergeSelahStates(localSnapshot, remote) : localSnapshot;
+          const mergedDiff = serializeForDiff(merged);
+
+          lastSyncedDiffRef.current = mergedDiff;
+          initialCloudHydratedRef.current = true;
+
+          if (remote) {
+            setState(merged);
+          }
+
+          if (!remote || serializeForDiff(remote) !== mergedDiff) {
+            await pushCloudState(user.uid, merged);
+          }
+
+          if (cancelled) return;
+          setLastCloudSyncAt(new Date().toISOString());
+          setCloudStatus('synced');
+
+          snapshotUnsub = subscribeCloudState(
+            user.uid,
+            (liveRemote) => {
+              if (cancelled) return;
+              const liveDiff = serializeForDiff(liveRemote);
+              if (liveDiff === lastSyncedDiffRef.current) return;
+
+              const nextMerged = mergeSelahStates(stateRef.current, liveRemote);
+              lastSyncedDiffRef.current = serializeForDiff(nextMerged);
+              setState(nextMerged);
+              setLastCloudSyncAt(new Date().toISOString());
+              setCloudStatus('synced');
+            },
+            (err) => {
+              if (cancelled) return;
+              setCloudStatus('error');
+              setCloudError(err.message || 'Realtime Firestore sync interrupted.');
+            }
+          );
+        } catch (err) {
+          if (cancelled) return;
+          setCloudStatus('error');
+          setCloudError(
+            err instanceof Error
+              ? err.message
+              : 'Could not sync with Firestore. Check your Firestore database and security rules.'
+          );
+        }
+      })();
+    });
+
+    return () => {
+      cancelled = true;
+      snapshotUnsub?.();
+      authUnsub?.();
+    };
+  }, [fbMeta.revision, fbMeta.source]);
+
+  // Debounced automatic Cloud Firestore push whenever state changes while signed in
+  useEffect(() => {
+    if (!cloudUser || !initialCloudHydratedRef.current) return;
+
+    const currentDiff = serializeForDiff(state);
+    if (currentDiff === lastSyncedDiffRef.current) return;
+
+    const timerId = window.setTimeout(() => {
+      setCloudStatus('syncing');
+      void pushCloudState(cloudUser.uid, stateRef.current)
+        .then(() => {
+          lastSyncedDiffRef.current = serializeForDiff(stateRef.current);
+          setLastCloudSyncAt(new Date().toISOString());
+          setCloudStatus('synced');
+          setCloudError(null);
+        })
+        .catch((err) => {
+          setCloudStatus('error');
+          setCloudError(
+            err instanceof Error ? err.message : 'Cloud save failed — your data is safe locally.'
+          );
+        });
+    }, 900);
+
+    return () => window.clearTimeout(timerId);
+  }, [cloudUser, state]);
 
   // Sync HTML dark class
   useEffect(() => {
@@ -631,6 +793,91 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState(fresh);
   }, []);
 
+  // === FIREBASE GOOGLE AUTH & CLOUD SYNC ACTIONS ===
+  const signInWithGoogle = useCallback(async () => {
+    setCloudError(null);
+    setCloudStatus('connecting');
+    try {
+      const user = await signInWithGoogleAccount();
+      if (!user) {
+        // Popup closed or redirect started
+        setCloudStatus(fbMeta.source === 'none' ? 'unconfigured' : 'signed_out');
+      }
+    } catch (err) {
+      setCloudStatus('error');
+      setCloudError(
+        err instanceof Error ? err.message : 'Google sign-in could not complete.'
+      );
+    }
+  }, [fbMeta.source]);
+
+  const signOutGoogle = useCallback(async () => {
+    setCloudError(null);
+    try {
+      await signOutGoogleAccount();
+      setCloudUser(null);
+      setCloudStatus(fbMeta.source === 'none' ? 'unconfigured' : 'signed_out');
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : 'Sign-out failed.');
+    }
+  }, [fbMeta.source]);
+
+  const syncCloudNow = useCallback(async () => {
+    if (!cloudUser) return;
+    setCloudError(null);
+    setCloudStatus('syncing');
+    try {
+      const remote = await pullCloudState(cloudUser.uid);
+      const merged = remote ? mergeSelahStates(stateRef.current, remote) : stateRef.current;
+      lastSyncedDiffRef.current = serializeForDiff(merged);
+      setState(merged);
+      await pushCloudState(cloudUser.uid, merged);
+      setLastCloudSyncAt(new Date().toISOString());
+      setCloudStatus('synced');
+    } catch (err) {
+      setCloudStatus('error');
+      setCloudError(
+        err instanceof Error ? err.message : 'Could not complete manual cloud sync.'
+      );
+    }
+  }, [cloudUser]);
+
+  const configureFirebaseRuntime = useCallback(
+    async (rawConfig: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const parsed = parseFirebaseConfigInput(rawConfig);
+      if (!parsed.ok) {
+        return { ok: false, error: parsed.error };
+      }
+      await resetFirebaseInstance();
+      saveRuntimeFirebaseConfig(parsed.config);
+      setCloudError(null);
+      setCloudStatus('signed_out');
+      setFbMeta((prev) => ({
+        source: 'runtime',
+        projectId: parsed.config.projectId,
+        revision: prev.revision + 1,
+      }));
+      return { ok: true };
+    },
+    []
+  );
+
+  const clearFirebaseRuntime = useCallback(async () => {
+    await signOutGoogleAccount().catch(() => {});
+    clearRuntimeFirebaseConfig();
+    await resetFirebaseInstance();
+    const fallback = getActiveFirebaseConfig();
+    setCloudUser(null);
+    setCloudError(null);
+    setLastCloudSyncAt(null);
+    setCloudStatus(fallback.config ? 'signed_out' : 'unconfigured');
+    setFbMeta((prev) => ({
+      source: fallback.source,
+      projectId: fallback.config?.projectId ?? null,
+      revision: prev.revision + 1,
+    }));
+  }, []);
+
   const value: AppContextValue = {
     state,
     route,
@@ -665,6 +912,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     togglePrayerAnswered,
     deletePrayer,
     logLectioSession,
+    cloudUser,
+    cloudStatus,
+    cloudError,
+    lastCloudSyncAt,
+    firebaseConfigSource: fbMeta.source,
+    firebaseProjectId: fbMeta.projectId,
+    signInWithGoogle,
+    signOutGoogle,
+    syncCloudNow,
+    configureFirebaseRuntime,
+    clearFirebaseRuntime,
     updateSettings,
     toggleTheme,
     recalibrateScheduleToToday,

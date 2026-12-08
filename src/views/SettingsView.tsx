@@ -18,6 +18,7 @@ import { SCHEDULE_INTEGRITY } from '../data/scheduleEngine';
 import { formatLongDate, getProjectedDateForSession } from '../lib/dateUtils';
 import { DEFAULT_API_BIBLE_SPANISH_ID } from '../lib/rvr60Links';
 import { useApp } from '../context/useApp';
+import { CloudSyncCard } from '../components/CloudSyncCard';
 
 export function SettingsView() {
   const {
@@ -169,6 +170,9 @@ export function SettingsView() {
           </button>
         </div>
       )}
+
+      {/* 0. Google Account & Firebase Cloud Sync */}
+      <CloudSyncCard />
 
       {/* 1. Theme & Bilingual Visual Clarity */}
       <section className="editorial-card p-6 space-y-4">
