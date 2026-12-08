@@ -329,7 +329,11 @@ export function CloudSyncCard() {
             <button
               id="clear-firebase-config-btn"
               type="button"
-              onClick={() => void clearFirebaseRuntime()}
+              onClick={() => {
+                setConfigFeedback(null);
+                setShowSetupGuide(true);
+                void clearFirebaseRuntime();
+              }}
               className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
