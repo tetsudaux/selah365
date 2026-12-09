@@ -213,8 +213,8 @@ export function computeGamificationSummary(
     },
     {
       id: 'bilingual-bridge',
-      title: 'Bilingual Bridge',
-      description: 'Review at least 5 study cards or finish a Bilingual Match drill.',
+      title: 'Scripture Student',
+      description: 'Review at least 5 Bible study cards or finish an OT↔NT or Concepts drill.',
       unlocked: cardReviewSum >= 5 || state.drillsCompletedCount >= 1 || masteredCardsCount >= 3,
     },
     {

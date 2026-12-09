@@ -1,20 +1,24 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowUpDown,
+  BookOpen,
   CheckCircle2,
-  Languages,
+  GitCompareArrows,
   RefreshCw,
   SearchCheck,
   Sparkles,
 } from 'lucide-react';
 import type { BiblicalEra, LiteraryGenre } from '../types';
+import {
+  BIBLICAL_CONCEPTS_BANK,
+  GENRE_ESSENTIALS,
+  OT_NT_CONNECTIONS,
+} from '../data/biblicalStudyBank';
 import { BIBLE_BOOKS } from '../data/books';
 import { BIBLICAL_ERAS } from '../data/eras';
-import { BILINGUAL_MATCH_BANK } from '../data/studyDeck';
-import { GENRE_MICRO_TIPS } from '../data/studyGuides';
 import { useApp } from '../context/useApp';
 
-type DrillKind = 'match' | 'timeline' | 'detective';
+type DrillKind = 'otnt' | 'concepts' | 'timeline' | 'detective';
 
 /** Deterministic pseudo-random shuffle seeded by round number (pure & React-19 safe) */
 function seededShuffle<T>(items: T[], seed: number): T[] {
@@ -30,34 +34,24 @@ function seededShuffle<T>(items: T[], seed: number): T[] {
 
 export function InteractiveDrillsPanel() {
   const { recordDrillComplete } = useApp();
-  const [activeDrill, setActiveDrill] = useState<DrillKind>('match');
+  const [activeDrill, setActiveDrill] = useState<DrillKind>('otnt');
+
+  const drills: Array<{
+    kind: DrillKind;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { kind: 'otnt', label: 'OT ↔ NT', icon: GitCompareArrows },
+    { kind: 'concepts', label: 'Concepts', icon: BookOpen },
+    { kind: 'timeline', label: 'Timeline', icon: ArrowUpDown },
+    { kind: 'detective', label: '66 Books', icon: SearchCheck },
+  ];
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      {/* Drill Selector */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {(
-          [
-            {
-              kind: 'match',
-              title: 'Bilingual Bridge Match',
-              subtitle: 'Pair Spanish RVR60 terms ↔ English',
-              icon: Languages,
-            },
-            {
-              kind: 'timeline',
-              title: 'Big Story Sequencer',
-              subtitle: 'Order the 16 Biblical Eras',
-              icon: ArrowUpDown,
-            },
-            {
-              kind: 'detective',
-              title: 'Book & Genre Detective',
-              subtitle: 'Identify genres & all 66 books',
-              icon: SearchCheck,
-            },
-          ] as const
-        ).map((item) => {
+    <div className="space-y-4 animate-fade-in">
+      {/* Minimalist 4-Pill Drill Selector */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {drills.map((item) => {
           const Icon = item.icon;
           const active = activeDrill === item.kind;
           return (
@@ -66,35 +60,24 @@ export function InteractiveDrillsPanel() {
               id={`drill-select-${item.kind}`}
               type="button"
               onClick={() => setActiveDrill(item.kind)}
-              className="text-left rounded-2xl border p-4 transition-all cursor-pointer"
-              style={{
-                backgroundColor: active ? 'var(--surface)' : 'var(--bg-subtle)',
-                borderColor: active ? 'var(--accent)' : 'var(--border)',
-                boxShadow: active ? 'var(--shadow-card)' : 'none',
-              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent-border)] font-semibold'
+                  : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
+              }`}
             >
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="h-8 w-8 rounded-xl flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--surface)',
-                    color: active ? 'var(--accent-strong)' : 'var(--ink-secondary)',
-                  }}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <div>
-                  <div className="text-sm font-semibold text-[var(--ink)]">{item.title}</div>
-                  <div className="text-[11px] text-[var(--ink-secondary)]">{item.subtitle}</div>
-                </div>
-              </div>
+              <Icon className="h-3.5 w-3.5" />
+              {item.label}
             </button>
           );
         })}
       </div>
 
-      {activeDrill === 'match' && (
-        <BilingualMatchDrill onComplete={() => recordDrillComplete(10)} />
+      {activeDrill === 'otnt' && (
+        <OtNtTypologyDrill onComplete={() => recordDrillComplete(10)} />
+      )}
+      {activeDrill === 'concepts' && (
+        <BiblicalConceptsDrill onComplete={() => recordDrillComplete(10)} />
       )}
       {activeDrill === 'timeline' && (
         <BigStorySequencerDrill onComplete={() => recordDrillComplete(10)} />
@@ -107,102 +90,282 @@ export function InteractiveDrillsPanel() {
 }
 
 /* =========================================================================
-   DRILL 1: BILINGUAL BRIDGE MATCH (SPANISH RVR60 <-> ENGLISH)
+   DRILL 1: OLD TESTAMENT ↔ NEW TESTAMENT TYPOLOGY & FULFILLMENT
    ========================================================================= */
-function BilingualMatchDrill({ onComplete }: { onComplete: () => void }) {
+function OtNtTypologyDrill({ onComplete }: { onComplete: () => void }) {
   const [round, setRound] = useState(1);
-  const [selectedEsId, setSelectedEsId] = useState<string | null>(null);
+  const [selectedOtId, setSelectedOtId] = useState<string | null>(null);
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
+  const [lastInsight, setLastInsight] = useState<string | null>(null);
   const [mismatchHint, setMismatchHint] = useState<string | null>(null);
   const [roundAwarded, setRoundAwarded] = useState(false);
 
   const pairs = useMemo(() => {
-    return seededShuffle(BILINGUAL_MATCH_BANK, round * 7).slice(0, 5);
+    return seededShuffle(OT_NT_CONNECTIONS, round * 11 + 3).slice(0, 4);
   }, [round]);
 
   const rightColumn = useMemo(() => {
-    return seededShuffle(pairs, round * 19 + 3);
+    return seededShuffle(pairs, round * 23 + 7);
   }, [pairs, round]);
 
   const allMatched = matchedIds.length === pairs.length;
 
-  const handlePickEnglish = (enId: string) => {
-    if (!selectedEsId || matchedIds.includes(enId)) return;
+  const handlePickNt = (ntId: string) => {
+    if (!selectedOtId || matchedIds.includes(ntId)) return;
 
-    if (selectedEsId === enId) {
-      const nextMatched = [...matchedIds, enId];
+    if (selectedOtId === ntId) {
+      const matched = pairs.find((p) => p.id === ntId);
+      const nextMatched = [...matchedIds, ntId];
       setMatchedIds(nextMatched);
-      setSelectedEsId(null);
+      setSelectedOtId(null);
       setMismatchHint(null);
+      if (matched) {
+        setLastInsight(`${matched.otRefEs} → ${matched.ntRefEs}: ${matched.explanation}`);
+      }
       if (nextMatched.length === pairs.length && !roundAwarded) {
         setRoundAwarded(true);
         onComplete();
       }
     } else {
-      const chosenEs = pairs.find((p) => p.id === selectedEsId);
+      const chosen = pairs.find((p) => p.id === selectedOtId);
       setMismatchHint(
-        `Not quite — think about "${chosenEs?.termEs}" (${chosenEs?.root}) and try another English meaning.`
+        `Hint: "${chosen?.otTitle}" (${chosen?.otRefEs}) connects through the theme of ${chosen?.theme}.`
       );
     }
   };
 
   const handleNextRound = () => {
     setRound((r) => r + 1);
-    setSelectedEsId(null);
+    setSelectedOtId(null);
+    setMatchedIds([]);
+    setLastInsight(null);
+    setMismatchHint(null);
+    setRoundAwarded(false);
+  };
+
+  return (
+    <div className="editorial-card p-5 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h3 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
+            OT ↔ NT Connections · Round {round}
+          </h3>
+          <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            Pair each Old Testament promise or pattern with its New Testament fulfillment.
+          </p>
+        </div>
+        <span className="font-mono-meta text-xs text-[var(--sage-strong)] font-semibold">
+          {matchedIds.length}/{pairs.length}
+        </span>
+      </div>
+
+      {mismatchHint && (
+        <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2 text-xs text-[var(--accent-strong)] animate-fade-in">
+          {mismatchHint}
+        </div>
+      )}
+
+      {lastInsight && !mismatchHint && (
+        <div className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2.5 text-xs text-[var(--sage-strong)] animate-fade-in">
+          {lastInsight}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="space-y-2">
+          <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--accent-strong)]">
+            Old Testament
+          </div>
+          {pairs.map((pair, idx) => {
+            const matched = matchedIds.includes(pair.id);
+            const selected = selectedOtId === pair.id;
+            return (
+              <button
+                key={pair.id}
+                id={`otnt-ot-${idx}`}
+                type="button"
+                disabled={matched}
+                onClick={() => {
+                  setSelectedOtId(pair.id);
+                  setMismatchHint(null);
+                }}
+                className="w-full text-left rounded-xl border px-3.5 py-3 transition-all flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
+                style={{
+                  backgroundColor: matched
+                    ? 'var(--sage-soft)'
+                    : selected
+                    ? 'var(--accent-soft)'
+                    : 'var(--bg)',
+                  borderColor: matched
+                    ? 'var(--sage-border)'
+                    : selected
+                    ? 'var(--accent)'
+                    : 'var(--border)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-[var(--ink)]">{pair.otTitle}</div>
+                  <div className="font-mono-meta text-[11px] text-[var(--ink-muted)] mt-0.5">
+                    {pair.otRefEs}
+                  </div>
+                </div>
+                {matched && <CheckCircle2 className="h-4 w-4 text-[var(--sage)] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="space-y-2">
+          <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--sage-strong)]">
+            New Testament Fulfillment
+          </div>
+          {rightColumn.map((pair, idx) => {
+            const matched = matchedIds.includes(pair.id);
+            return (
+              <button
+                key={pair.id}
+                id={`otnt-nt-${idx}`}
+                type="button"
+                disabled={matched || !selectedOtId}
+                onClick={() => handlePickNt(pair.id)}
+                className="w-full text-left rounded-xl border px-3.5 py-3 transition-all flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
+                style={{
+                  backgroundColor: matched ? 'var(--sage-soft)' : 'var(--bg)',
+                  borderColor: matched
+                    ? 'var(--sage-border)'
+                    : selectedOtId
+                    ? 'var(--border-strong)'
+                    : 'var(--border)',
+                  opacity: !matched && !selectedOtId ? 0.72 : 1,
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-sm text-[var(--ink)]">{pair.ntTitle}</div>
+                  <div className="font-mono-meta text-[11px] text-[var(--ink-muted)] mt-0.5">
+                    {pair.ntRefEs}
+                  </div>
+                </div>
+                {matched && <CheckCircle2 className="h-4 w-4 text-[var(--sage)] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {allMatched && (
+        <div
+          id="otnt-drill-complete-banner"
+          className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] p-3.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in"
+        >
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--sage-strong)]">
+            <Sparkles className="h-4 w-4" />
+            All 4 connections paired (+40 XP)
+          </span>
+          <button
+            id="otnt-next-round-btn"
+            type="button"
+            onClick={handleNextRound}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+            style={{ backgroundColor: 'var(--sage)' }}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Next Round
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* =========================================================================
+   DRILL 2: BIBLICAL CONCEPTS (HEBREW / GREEK THEOLOGICAL MEANING)
+   ========================================================================= */
+function BiblicalConceptsDrill({ onComplete }: { onComplete: () => void }) {
+  const [round, setRound] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [matchedIds, setMatchedIds] = useState<string[]>([]);
+  const [mismatchHint, setMismatchHint] = useState<string | null>(null);
+  const [roundAwarded, setRoundAwarded] = useState(false);
+
+  const pairs = useMemo(() => {
+    return seededShuffle(BIBLICAL_CONCEPTS_BANK, round * 7 + 1).slice(0, 4);
+  }, [round]);
+
+  const rightColumn = useMemo(() => {
+    return seededShuffle(pairs, round * 19 + 5);
+  }, [pairs, round]);
+
+  const allMatched = matchedIds.length === pairs.length;
+
+  const handlePickMeaning = (id: string) => {
+    if (!selectedId || matchedIds.includes(id)) return;
+
+    if (selectedId === id) {
+      const nextMatched = [...matchedIds, id];
+      setMatchedIds(nextMatched);
+      setSelectedId(null);
+      setMismatchHint(null);
+      if (nextMatched.length === pairs.length && !roundAwarded) {
+        setRoundAwarded(true);
+        onComplete();
+      }
+    } else {
+      const chosen = pairs.find((p) => p.id === selectedId);
+      setMismatchHint(
+        `Look closer at ${chosen?.conceptLabel} (${chosen?.rootAndRef}).`
+      );
+    }
+  };
+
+  const handleNextRound = () => {
+    setRound((r) => r + 1);
+    setSelectedId(null);
     setMatchedIds([]);
     setMismatchHint(null);
     setRoundAwarded(false);
   };
 
   return (
-    <div className="editorial-card p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="editorial-card p-5 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
-            Bilingual Bridge Match · Round {round}
+            Biblical Concepts · Round {round}
           </h3>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            Tap a Spanish RVR60 expression on the left, then tap its modern English meaning on the right.
+          <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            Match each Hebrew or Greek biblical concept to its deeper theological meaning in Scripture.
           </p>
         </div>
         <span className="font-mono-meta text-xs font-semibold text-[var(--sage-strong)]">
-          {matchedIds.length} / {pairs.length} paired
+          {matchedIds.length}/{pairs.length}
         </span>
       </div>
 
       {mismatchHint && (
-        <div
-          className="rounded-xl border px-3.5 py-2.5 text-xs animate-fade-in"
-          style={{
-            backgroundColor: 'var(--accent-soft)',
-            borderColor: 'var(--accent-border)',
-            color: 'var(--accent-strong)',
-          }}
-        >
+        <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2 text-xs text-[var(--accent-strong)] animate-fade-in">
           {mismatchHint}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Left: Spanish RVR60 */}
-        <div className="space-y-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="space-y-2">
           <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--sage-strong)]">
-            Spanish (RVR60)
+            Biblical Concept
           </div>
           {pairs.map((pair, idx) => {
             const matched = matchedIds.includes(pair.id);
-            const selected = selectedEsId === pair.id;
+            const selected = selectedId === pair.id;
             return (
               <button
                 key={pair.id}
-                id={`match-es-${idx}`}
+                id={`concept-left-${idx}`}
                 type="button"
                 disabled={matched}
                 onClick={() => {
-                  setSelectedEsId(pair.id);
+                  setSelectedId(pair.id);
                   setMismatchHint(null);
                 }}
-                className="w-full text-left rounded-xl border px-4 py-3 transition-all flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
+                className="w-full text-left rounded-xl border px-3.5 py-3 transition-all flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
                 style={{
                   backgroundColor: matched
                     ? 'var(--sage-soft)'
@@ -217,14 +380,12 @@ function BilingualMatchDrill({ onComplete }: { onComplete: () => void }) {
                 }}
               >
                 <div>
-                  <span className="font-serif-editorial italic text-base font-medium text-[var(--ink)]">
-                    {pair.termEs}
+                  <span className="font-serif-editorial text-base font-medium text-[var(--ink)]">
+                    {pair.conceptLabel}
                   </span>
-                  {matched && (
-                    <span className="block font-mono-meta text-[10px] text-[var(--sage-strong)] mt-0.5">
-                      {pair.root}
-                    </span>
-                  )}
+                  <span className="block font-mono-meta text-[10px] text-[var(--ink-muted)] mt-0.5">
+                    {pair.scriptureRef.labelEs}
+                  </span>
                 </div>
                 {matched && <CheckCircle2 className="h-4 w-4 text-[var(--sage)] shrink-0" />}
               </button>
@@ -232,32 +393,31 @@ function BilingualMatchDrill({ onComplete }: { onComplete: () => void }) {
           })}
         </div>
 
-        {/* Right: English Meaning */}
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--accent-strong)]">
-            Modern English Meaning
+            Theological Meaning
           </div>
           {rightColumn.map((pair, idx) => {
             const matched = matchedIds.includes(pair.id);
             return (
               <button
                 key={pair.id}
-                id={`match-en-${idx}`}
+                id={`concept-right-${idx}`}
                 type="button"
-                disabled={matched || !selectedEsId}
-                onClick={() => handlePickEnglish(pair.id)}
-                className="w-full text-left rounded-xl border px-4 py-3 text-sm transition-all flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
+                disabled={matched || !selectedId}
+                onClick={() => handlePickMeaning(pair.id)}
+                className="w-full text-left rounded-xl border px-3.5 py-3 text-sm transition-all flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
                 style={{
                   backgroundColor: matched ? 'var(--sage-soft)' : 'var(--bg)',
                   borderColor: matched
                     ? 'var(--sage-border)'
-                    : selectedEsId
+                    : selectedId
                     ? 'var(--border-strong)'
                     : 'var(--border)',
-                  opacity: !matched && !selectedEsId ? 0.78 : 1,
+                  opacity: !matched && !selectedId ? 0.72 : 1,
                 }}
               >
-                <span className="text-[var(--ink)]">{pair.meaningEn}</span>
+                <span className="text-[var(--ink)]">{pair.biblicalMeaning}</span>
                 {matched && <CheckCircle2 className="h-4 w-4 text-[var(--sage)] shrink-0" />}
               </button>
             );
@@ -267,31 +427,22 @@ function BilingualMatchDrill({ onComplete }: { onComplete: () => void }) {
 
       {allMatched && (
         <div
-          id="match-drill-complete-banner"
-          className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in"
-          style={{
-            backgroundColor: 'var(--sage-soft)',
-            borderColor: 'var(--sage-border)',
-          }}
+          id="concepts-drill-complete-banner"
+          className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] p-3.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in"
         >
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="h-5 w-5 text-[var(--sage)] shrink-0" />
-            <div className="text-sm">
-              <strong className="text-[var(--ink)]">Round Complete (+40 Mastery XP)!</strong>{' '}
-              <span className="text-[var(--ink-secondary)]">
-                You paired all 5 Spanish RVR60 terms accurately.
-              </span>
-            </div>
-          </div>
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--sage-strong)]">
+            <Sparkles className="h-4 w-4" />
+            All 4 biblical concepts mastered (+40 XP)
+          </span>
           <button
-            id="match-next-round-btn"
+            id="concepts-next-round-btn"
             type="button"
             onClick={handleNextRound}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
             style={{ backgroundColor: 'var(--sage)' }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Play Fresh Round
+            Next Round
           </button>
         </div>
       )}
@@ -300,7 +451,7 @@ function BilingualMatchDrill({ onComplete }: { onComplete: () => void }) {
 }
 
 /* =========================================================================
-   DRILL 2: BIG STORY TIMELINE SEQUENCER (ORDER 4 BIBLICAL ERAS)
+   DRILL 3: BIG STORY TIMELINE SEQUENCER (ORDER 4 OF 16 BIBLICAL ERAS)
    ========================================================================= */
 function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
   const [round, setRound] = useState(1);
@@ -342,28 +493,27 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
   };
 
   return (
-    <div className="editorial-card p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="editorial-card p-5 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
-            Big Story Chronology Challenge · Round {round}
+            Biblical Timeline · Round {round}
           </h3>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            Tap these 4 Biblical Eras in order from <strong>earliest (1st)</strong> to{' '}
-            <strong>latest (4th)</strong> in Scripture’s storyline.
+          <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            Tap these 4 eras from earliest (1st) to latest (4th) in Scripture’s storyline.
           </p>
         </div>
         <button
           type="button"
           onClick={handleNewRound}
-          className="inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          New 4 Eras
+          Shuffle
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {eraSubset.map((era, idx) => {
           const pos = selectedOrder.indexOf(era.id);
           const correctPos = correctOrder.findIndex((e) => e.id === era.id);
@@ -375,7 +525,7 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
               id={`timeline-era-btn-${idx}`}
               type="button"
               onClick={() => handleToggleEra(era.id)}
-              className="text-left rounded-2xl border p-4 transition-all cursor-pointer space-y-1.5"
+              className="text-left rounded-xl border p-3.5 transition-all cursor-pointer space-y-1"
               style={{
                 backgroundColor: checked
                   ? isSlotCorrect
@@ -393,17 +543,17 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
                   : 'var(--border)',
               }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-meta text-[11px] font-semibold text-[var(--accent-strong)]">
-                  {pos >= 0 ? `Selected #${pos + 1}` : 'Tap to place'}
+              <div className="flex items-center justify-between gap-2 font-mono-meta text-[11px]">
+                <span className="font-semibold text-[var(--accent-strong)]">
+                  {pos >= 0 ? `#${pos + 1}` : 'Tap to place'}
                 </span>
                 {checked && (
-                  <span className="font-mono-meta text-[11px] font-semibold text-[var(--sage-strong)]">
+                  <span className="text-[var(--sage-strong)] font-semibold">
                     Era {era.number} · {era.timeframe}
                   </span>
                 )}
               </div>
-              <div className="font-serif-editorial text-lg font-medium text-[var(--ink)]">
+              <div className="font-serif-editorial text-base font-medium text-[var(--ink)]">
                 {era.title}
               </div>
               <div className="text-xs text-[var(--ink-secondary)]">{era.subtitle}</div>
@@ -421,31 +571,29 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
               onClick={() => setSelectedOrder([])}
               className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
             >
-              Clear selection
+              Clear
             </button>
             <button
               id="timeline-check-btn"
               type="button"
               disabled={selectedOrder.length < 4}
               onClick={handleCheck}
-              className="rounded-xl px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
+              className="rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
               style={{ backgroundColor: 'var(--sage)' }}
             >
-              Check Chronological Order
+              Check Order
             </button>
           </>
         ) : (
-          <div className="w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 space-y-2.5 animate-fade-in">
+          <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 space-y-2 animate-fade-in">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="text-sm text-[var(--ink)]">
-                {isPerfect
-                  ? 'Exact chronological sequence! (+40 Mastery XP)'
-                  : 'Here is the Big Story timeline order:'}
+              <strong className="text-xs sm:text-sm text-[var(--ink)]">
+                {isPerfect ? 'Exact order (+40 XP)' : 'Chronological order:'}
               </strong>
               <button
                 type="button"
                 onClick={handleNewRound}
-                className="rounded-xl px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white dark:text-[#111214] cursor-pointer"
                 style={{ backgroundColor: 'var(--accent-strong)' }}
               >
                 Next 4 Eras →
@@ -457,8 +605,7 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
                   <span className="font-mono-meta font-semibold text-[var(--sage-strong)]">
                     {i + 1}. Era {era.number}:
                   </span>{' '}
-                  <strong className="text-[var(--ink)]">{era.title}</strong> ({era.subtitle}) —{' '}
-                  {era.keyTheme}
+                  <strong className="text-[var(--ink)]">{era.title}</strong> — {era.keyTheme}
                 </li>
               ))}
             </ol>
@@ -470,7 +617,7 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
 }
 
 /* =========================================================================
-   DRILL 3: BOOK & GENRE DETECTIVE (SCALES ACROSS ALL 66 BOOKS & 8 GENRES)
+   DRILL 4: 66 BOOKS & HERMENEUTICS DETECTIVE
    ========================================================================= */
 interface DetectiveQuestion {
   prompt: string;
@@ -501,16 +648,16 @@ function buildDetectiveRound(round: number): DetectiveQuestion[] {
       round * 31 + idx * 13
     )
       .slice(0, 3)
-      .map((b) => `${b.nameEn} (${b.nameEs})`);
-    const correctLabel = `${book.nameEn} (${book.nameEs})`;
+      .map((b) => `${b.nameEs} (${b.nameEn})`);
+    const correctLabel = `${book.nameEs} (${book.nameEn})`;
     const options = seededShuffle([correctLabel, ...distractors], round * 41 + idx * 7);
 
     return {
-      prompt: `Which book of the Bible matches this summary? “${book.shortSummaryEn}”`,
+      prompt: `Which Bible book matches this message? “${book.shortSummaryEn}”`,
       tag: `${book.testament === 'OT' ? 'Old Testament' : 'New Testament'} · ${book.genre}`,
       options,
       correctIndex: options.indexOf(correctLabel),
-      explanation: `${book.nameEn} (${book.nameEs}, ${book.chapters} chapters) belongs to ${book.movement}.`,
+      explanation: `${book.nameEs} (${book.chapters} chapters · ${book.movement}) — ${book.authorTraditionEn}.`,
     };
   });
 
@@ -521,11 +668,11 @@ function buildDetectiveRound(round: number): DetectiveQuestion[] {
   const genreOptions = seededShuffle([pickedGenre, ...genreDistractors], round * 47);
 
   const genreQuestion: DetectiveQuestion = {
-    prompt: `Which biblical literary genre calls for this reading strategy? “${GENRE_MICRO_TIPS[pickedGenre]}”`,
-    tag: 'Literary Genre Lens',
+    prompt: `Which literary genre calls for this reading approach? “${GENRE_ESSENTIALS[pickedGenre].coreRule}”`,
+    tag: 'Biblical Hermeneutics',
     options: genreOptions,
     correctIndex: genreOptions.indexOf(pickedGenre),
-    explanation: `That reading posture unlocks Biblical ${pickedGenre} without forcing it into the wrong category.`,
+    explanation: `Watch out: ${GENRE_ESSENTIALS[pickedGenre].keyPitfall}`,
   };
 
   return [genreQuestion, ...bookQuestions];
@@ -559,26 +706,19 @@ function BookGenreDetectiveDrill({ onComplete }: { onComplete: () => void }) {
   };
 
   return (
-    <div className="editorial-card p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="editorial-card p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
-            Book &amp; Literary Genre Detective · Round {round}
+            66 Books &amp; Genres · Round {round}
           </h3>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            Rapid active recall drawn across all 66 books and 8 biblical genres.
+          <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            Identify books, themes, and hermeneutical reading strategies across the canon.
           </p>
         </div>
         {allAnswered && (
-          <span
-            className="rounded-full px-3 py-1 font-mono-meta text-xs font-semibold border"
-            style={{
-              backgroundColor: 'var(--sage-soft)',
-              color: 'var(--sage-strong)',
-              borderColor: 'var(--sage-border)',
-            }}
-          >
-            Score: {score} / {questions.length} (+40 XP)
+          <span className="font-mono-meta text-xs font-semibold text-[var(--sage-strong)]">
+            {score}/{questions.length} (+40 XP)
           </span>
         )}
       </div>
@@ -638,7 +778,7 @@ function BookGenreDetectiveDrill({ onComplete }: { onComplete: () => void }) {
       </div>
 
       {allAnswered && (
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-end pt-1">
           <button
             type="button"
             onClick={handleNextRound}
@@ -646,7 +786,7 @@ function BookGenreDetectiveDrill({ onComplete }: { onComplete: () => void }) {
             style={{ backgroundColor: 'var(--sage)' }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            New 4-Question Round
+            Next Round
           </button>
         </div>
       )}

@@ -11,7 +11,7 @@ import type {
   WeeklyReviewProgress,
 } from '../types';
 import { SCHEDULE_260, getSessionByNumber, getSessionsForWeek } from '../data/scheduleEngine';
-import { BUILTIN_STUDY_CARDS } from '../data/studyDeck';
+import { BUILTIN_STUDY_CARDS, isCardInJourneyScope } from '../data/studyDeck';
 import { getTodayIso } from '../lib/dateUtils';
 import {
   clearRuntimeFirebaseConfig,
@@ -702,20 +702,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [stateCustomCards]
   );
 
-  const deckStats = useMemo(
-    () => computeDeckStats(allStudyCards, stateCardMastery, todayIso),
-    [allStudyCards, stateCardMastery, todayIso]
-  );
-
-  const streak = useMemo(
-    () => computeStreakSummary(stateActivityLog, todayIso),
-    [stateActivityLog, todayIso]
-  );
-
   const {
     completedSessionsCount,
     completedChaptersCount,
     nextUncompletedSessionNumber,
+    maxSessionReached,
     unlockedReviewWeeks,
     uncompletedReviewWeeks,
   } = useMemo(() => {
@@ -723,11 +714,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const chapterSet = new Set<string>();
     let firstIncomplete = 260;
     let foundIncomplete = false;
+    let highestCompleted = 1;
 
     for (const s of SCHEDULE_260) {
       const p = stateSessions[s.sessionNumber];
       if (p?.completed) {
         completedCount += 1;
+        if (s.sessionNumber > highestCompleted) {
+          highestCompleted = s.sessionNumber;
+        }
         for (const ch of s.allChapters) {
           chapterSet.add(ch.key);
         }
@@ -761,10 +756,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       completedSessionsCount: completedCount,
       completedChaptersCount: chapterSet.size,
       nextUncompletedSessionNumber: firstIncomplete,
+      maxSessionReached: Math.max(1, state.activeSessionNumber, firstIncomplete, highestCompleted),
       unlockedReviewWeeks: unlocked,
       uncompletedReviewWeeks: uncompleted,
     };
-  }, [stateSessions, stateWeeklyReviews]);
+  }, [state.activeSessionNumber, stateSessions, stateWeeklyReviews]);
+
+  const deckStats = useMemo(() => {
+    const journeyCards = allStudyCards.filter((card) =>
+      isCardInJourneyScope(card, maxSessionReached)
+    );
+    return computeDeckStats(journeyCards, stateCardMastery, todayIso);
+  }, [allStudyCards, maxSessionReached, stateCardMastery, todayIso]);
+
+  const streak = useMemo(
+    () => computeStreakSummary(stateActivityLog, todayIso),
+    [stateActivityLog, todayIso]
+  );
 
   const gamification = useMemo(
     () =>

@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import type { ReviewTab } from '../types';
 import {
-  formatSessionSummaryEn,
   formatSessionSummaryEs,
   getSessionsForWeek,
 } from '../data/scheduleEngine';
@@ -218,16 +217,16 @@ export function ReviewView() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setReviewTab(tab.id)}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-medium transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg py-2 px-1.5 sm:px-2 text-xs font-medium transition-all cursor-pointer ${
                   active
                     ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold shadow-xs'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Icon className="hidden sm:block h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{tab.label}</span>
                 {tab.badge && (
-                  <span className="font-mono-meta text-[10px] text-[var(--sage-strong)]">
+                  <span className="font-mono-meta text-[10px] text-[var(--sage-strong)] shrink-0">
                     {tab.badge}
                   </span>
                 )}
@@ -246,9 +245,9 @@ export function ReviewView() {
       {/* TAB 3: WEEKLY CONSOLIDATION QUIZZES */}
       {reviewTab === 'weekly' && (
         <div className="space-y-5 animate-fade-in">
-          {/* Week Selector Strip */}
-          <div className="editorial-card p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Compact Week Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[1, 2, 3, 4, 5, 6].map((wk) => {
                 const wkUnlocked = unlockedReviewWeeks.includes(wk);
                 const wkDone = Boolean(state.weeklyReviews[wk]?.completed);
@@ -259,13 +258,13 @@ export function ReviewView() {
                     id={`review-week-pill-${wk}`}
                     type="button"
                     onClick={() => setManualWeek(wk)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono-meta text-xs font-medium transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-full border px-3 py-1 font-mono-meta text-xs font-medium transition-colors cursor-pointer"
                     style={{
                       backgroundColor: isSelected
                         ? 'var(--accent-soft)'
                         : wkDone
                         ? 'var(--sage-soft)'
-                        : 'var(--bg)',
+                        : 'var(--surface)',
                       borderColor: isSelected
                         ? 'var(--accent)'
                         : wkDone
@@ -283,9 +282,9 @@ export function ReviewView() {
                     ) : wkUnlocked ? (
                       <Sparkles className="h-3 w-3" />
                     ) : (
-                      <Lock className="h-3 w-3 opacity-60" />
+                      <Lock className="h-3 w-3 opacity-55" />
                     )}
-                    Week {wk}
+                    W{wk}
                   </button>
                 );
               })}
@@ -296,14 +295,14 @@ export function ReviewView() {
               aria-label="Jump to any week 1 through 52"
               value={selectedWeek}
               onChange={(e) => setManualWeek(Number(e.target.value))}
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 font-mono-meta text-xs text-[var(--ink)]"
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono-meta text-xs text-[var(--ink)]"
             >
               {Array.from({ length: 52 }, (_, i) => i + 1).map((wk) => {
                 const unlocked = unlockedReviewWeeks.includes(wk);
                 const done = Boolean(state.weeklyReviews[wk]?.completed);
                 return (
                   <option key={wk} value={wk}>
-                    Week {wk} {done ? '✓ Completed' : unlocked ? '★ Unlocked' : '· Locked'}
+                    Week {wk} {done ? '✓' : unlocked ? '★' : ''}
                   </option>
                 );
               })}
@@ -311,27 +310,14 @@ export function ReviewView() {
           </div>
 
           {!isUnlocked ? (
-            <section className="editorial-card p-6 space-y-5">
-              <div className="flex items-start gap-3.5">
-                <div
-                  className="h-11 w-11 rounded-2xl flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--ink-secondary)' }}
-                >
-                  <Lock className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)]">
-                    Week {selectedWeek} Unlocks After 5 Sessions
-                  </h2>
-                  <p className="text-sm text-[var(--ink-secondary)] mt-1 prose-editorial">
-                    You’ve completed{' '}
-                    <strong className="font-mono-meta text-[var(--ink)]">
-                      {completedInWeek} of 5
-                    </strong>{' '}
-                    sessions in Week {selectedWeek}. Finish the remaining sessions below to unlock
-                    your story recap and 3-question active-recall quiz.
-                  </p>
-                </div>
+            <section className="editorial-card p-5 space-y-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
+                  Week {selectedWeek} · {completedInWeek}/5 sessions done
+                </h2>
+                <span className="font-mono-meta text-xs text-[var(--ink-muted)]">
+                  Unlocks at 5/5
+                </span>
               </div>
 
               <div className="space-y-2">
@@ -343,31 +329,26 @@ export function ReviewView() {
                       id={`review-unlock-session-${s.sessionNumber}`}
                       type="button"
                       onClick={() => jumpToSession(s.sessionNumber)}
-                      className="w-full rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                      className="w-full rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                       style={{
                         backgroundColor: done ? 'var(--sage-soft)' : 'var(--bg)',
                         borderColor: done ? 'var(--sage-border)' : 'var(--border)',
                       }}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         {done ? (
-                          <CheckCircle2 className="h-4.5 w-4.5 text-[var(--sage)] shrink-0" />
+                          <CheckCircle2 className="h-4 w-4 text-[var(--sage)] shrink-0" />
                         ) : (
-                          <Circle className="h-4.5 w-4.5 text-[var(--ink-muted)] shrink-0" />
+                          <Circle className="h-4 w-4 text-[var(--ink-muted)] shrink-0" />
                         )}
-                        <div className="min-w-0">
-                          <div className="font-mono-meta text-xs font-semibold text-[var(--ink)]">
-                            Session {s.sessionNumber} · Day {s.dayOfWeek}
-                          </div>
-                          <div className="text-xs text-[var(--ink-secondary)] truncate">
-                            {formatSessionSummaryEs(s)} ({formatSessionSummaryEn(s)})
-                          </div>
-                        </div>
+                        <span className="font-mono-meta text-xs font-semibold text-[var(--ink)] shrink-0">
+                          S{s.sessionNumber}
+                        </span>
+                        <span className="text-xs text-[var(--ink-secondary)] truncate">
+                          {formatSessionSummaryEs(s)}
+                        </span>
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-strong)] shrink-0">
-                        {done ? 'Review' : 'Read'}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 text-[var(--ink-muted)] shrink-0" />
                     </button>
                   );
                 })}
@@ -375,99 +356,59 @@ export function ReviewView() {
             </section>
           ) : (
             <div className="space-y-5">
-              <section className="editorial-card p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono-meta text-[11px] font-semibold border"
-                    style={{
-                      backgroundColor: 'var(--sage-soft)',
-                      color: 'var(--sage-strong)',
-                      borderColor: 'var(--sage-border)',
-                    }}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Week {selectedWeek} Unlocked · All 5 Sessions Complete
-                  </span>
+              <section className="editorial-card p-6 space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)]">
+                    {reviewData.title}
+                  </h2>
                   {savedReview?.completed && (
                     <span className="font-mono-meta text-xs font-semibold text-[var(--sage-strong)]">
-                      Quiz Score: {savedReview.score} / {reviewData.questions.length}
+                      {savedReview.score}/{reviewData.questions.length}
                     </span>
                   )}
                 </div>
 
-                <h2 className="font-serif-editorial text-2xl sm:text-3xl font-medium text-[var(--ink)]">
-                  {reviewData.title}
-                </h2>
+                <p className="text-sm sm:text-[15px] text-[var(--ink)] prose-editorial">
+                  {reviewData.storyRecap}
+                </p>
 
-                <div className="space-y-2">
-                  <h3 className="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                    Weekly Story Recap
-                  </h3>
-                  <p className="text-sm sm:text-[15px] text-[var(--ink)] prose-editorial">
-                    {reviewData.storyRecap}
-                  </p>
-                </div>
-
-                <div
-                  className="rounded-2xl border p-4 space-y-1.5"
-                  style={{
-                    backgroundColor: 'var(--accent-soft)',
-                    borderColor: 'var(--accent-border)',
-                  }}
+                <blockquote
+                  className="border-l-2 pl-4 py-0.5 text-sm text-[var(--ink-secondary)] prose-editorial"
+                  style={{ borderColor: 'var(--accent)' }}
                 >
-                  <h3 className="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--accent-strong)] font-semibold">
-                    Big Story Thread (OT ↔ NT)
-                  </h3>
-                  <p className="text-sm text-[var(--ink)] prose-editorial">
-                    {reviewData.bigStoryThread}
-                  </p>
-                </div>
+                  <strong className="text-[var(--ink)]">OT ↔ NT Thread: </strong>
+                  {reviewData.bigStoryThread}
+                </blockquote>
 
-                <div className="editorial-card-subtle p-4 flex items-start gap-3">
-                  <BookMarked className="h-4.5 w-4.5 text-[var(--sage)] shrink-0 mt-0.5" />
-                  <div className="text-sm prose-editorial">
-                    <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                      Spanish RVR60 Vocabulary Spotlight
-                    </div>
-                    <div className="font-serif-editorial italic font-semibold text-[var(--sage-strong)]">
+                <div className="editorial-card-subtle p-3.5 flex items-start gap-2.5 text-xs sm:text-sm">
+                  <BookMarked className="h-4 w-4 text-[var(--sage)] shrink-0 mt-0.5" />
+                  <div className="prose-editorial space-y-0.5">
+                    <div className="font-semibold text-[var(--ink)]">
                       {reviewData.spanishSpotlight.termEs}
                     </div>
-                    <div className="font-mono-meta text-[11px] text-[var(--ink-muted)] mt-0.5">
-                      {reviewData.spanishSpotlight.meaningEn}
-                    </div>
-                    <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1.5">
+                    <p className="text-[var(--ink-secondary)]">
                       {reviewData.spanishSpotlight.takeaway}
                     </p>
                   </div>
                 </div>
               </section>
 
-              <section className="editorial-card p-6 space-y-6">
+              <section className="editorial-card p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)]">
-                      3-Question Active-Recall Quiz
-                    </h2>
-                    <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-                      Calm retrieval practice—testing yourself gently triples long-term retention.
-                    </p>
-                  </div>
+                  <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
+                    Biblical Recall Quiz
+                  </h2>
                   {allAnswered && (
                     <span
                       id="weekly-quiz-score-badge"
-                      className="rounded-full px-3 py-1 font-mono-meta text-xs font-semibold border"
-                      style={{
-                        backgroundColor: 'var(--sage-soft)',
-                        color: 'var(--sage-strong)',
-                        borderColor: 'var(--sage-border)',
-                      }}
+                      className="font-mono-meta text-xs font-semibold text-[var(--sage-strong)]"
                     >
-                      Completed · {currentScore} / {reviewData.questions.length}
+                      {currentScore} / {reviewData.questions.length}
                     </span>
                   )}
                 </div>
 
-                <div className="space-y-6">
+                <div className="space-y-5">
                   {reviewData.questions.map((q, qIndex) => {
                     const chosen = answers[q.id];
                     const isAnswered = chosen !== undefined;
@@ -476,7 +417,7 @@ export function ReviewView() {
                     return (
                       <div
                         key={q.id}
-                        className="space-y-3 pt-4 first:pt-0 border-t first:border-t-0 border-[var(--border)]"
+                        className="space-y-2.5 pt-4 first:pt-0 border-t first:border-t-0 border-[var(--border)]"
                       >
                         <p className="text-sm sm:text-[15px] font-medium text-[var(--ink)] prose-editorial">
                           <span className="font-mono-meta text-xs text-[var(--accent-strong)] mr-2">
@@ -507,7 +448,7 @@ export function ReviewView() {
                                 id={`weekly-q-${qIndex}-opt-${optIdx}`}
                                 type="button"
                                 onClick={() => handleSelectOption(q.id, optIdx)}
-                                className="w-full text-left rounded-xl border px-4 py-3 text-sm transition-colors flex items-start gap-3 cursor-pointer hover:border-[var(--border-strong)]"
+                                className="w-full text-left rounded-xl border px-3.5 py-2.5 text-sm transition-colors flex items-start gap-3 cursor-pointer hover:border-[var(--border-strong)]"
                                 style={{ borderColor, backgroundColor }}
                               >
                                 <span className="font-mono-meta text-xs font-semibold text-[var(--ink-muted)] mt-0.5">
@@ -523,22 +464,12 @@ export function ReviewView() {
                         </div>
 
                         {isAnswered && (
-                          <div
-                            className="rounded-xl border px-4 py-3 text-xs sm:text-sm animate-fade-in"
-                            style={{
-                              backgroundColor: isRight
-                                ? 'var(--sage-soft)'
-                                : 'var(--accent-soft)',
-                              borderColor: isRight
-                                ? 'var(--sage-border)'
-                                : 'var(--accent-border)',
-                            }}
-                          >
+                          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] prose-editorial animate-fade-in">
                             <strong className="text-[var(--ink)]">
-                              {isRight ? 'Correct — ' : 'Key takeaway — '}
+                              {isRight ? 'Correct — ' : 'Key insight — '}
                             </strong>
-                            <span className="text-[var(--ink-secondary)]">{q.explanation}</span>
-                          </div>
+                            {q.explanation}
+                          </p>
                         )}
                       </div>
                     );
@@ -546,35 +477,31 @@ export function ReviewView() {
                 </div>
               </section>
 
-              <section className="editorial-card p-6 space-y-4">
-                <div className="flex items-center gap-2">
-                  <Feather className="h-4.5 w-4.5 text-[var(--sage)]" />
-                  <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)]">
-                    Week {selectedWeek} Personal Journal
-                  </h2>
-                </div>
+              {weekJournals.length > 0 && (
+                <section className="editorial-card p-6 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Feather className="h-4 w-4 text-[var(--sage)]" />
+                    <h2 className="font-serif-editorial text-lg font-medium text-[var(--ink)]">
+                      Week {selectedWeek} Notes
+                    </h2>
+                  </div>
 
-                {weekJournals.length === 0 ? (
-                  <p className="text-sm text-[var(--ink-secondary)] prose-editorial">
-                    No written reflections recorded for Week {selectedWeek} yet.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {weekJournals.map(({ session, text }) => (
                       <article
                         key={session.sessionNumber}
-                        className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 space-y-1.5"
+                        className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono-meta text-xs font-semibold text-[var(--accent-strong)]">
-                            Session {session.sessionNumber} · {formatSessionSummaryEs(session)}
+                            S{session.sessionNumber} · {formatSessionSummaryEs(session)}
                           </span>
                           <button
                             type="button"
                             onClick={() => jumpToSession(session.sessionNumber)}
-                            className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] underline underline-offset-2 cursor-pointer"
+                            className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
                           >
-                            Open session
+                            Open
                           </button>
                         </div>
                         <p className="text-sm text-[var(--ink)] whitespace-pre-wrap prose-editorial">
@@ -583,8 +510,8 @@ export function ReviewView() {
                       </article>
                     ))}
                   </div>
-                )}
-              </section>
+                </section>
+              )}
             </div>
           )}
         </div>

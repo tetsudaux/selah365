@@ -161,9 +161,15 @@ export interface WeeklyReviewData {
   questions: WeeklyQuizQuestion[];
 }
 
-// === PEDAGOGY: SPACED REPETITION FLASHCARDS ===
-export type StudyCardType = 'VOCAB' | 'BIG_STORY' | 'GENRE' | 'CUSTOM';
+// === PEDAGOGY: SPACED REPETITION FLASHCARDS & BIBLICAL STUDY ===
+export type StudyCardType = 'VOCAB' | 'THEOLOGY' | 'BOOK' | 'BIG_STORY' | 'GENRE' | 'CUSTOM';
 export type RecallRating = 'again' | 'good' | 'easy';
+
+export interface ScriptureAnchorRef {
+  bookId: string;
+  chapter: number;
+  labelEs: string;
+}
 
 export interface StudyCard {
   id: string;
@@ -173,8 +179,24 @@ export interface StudyCard {
   backAnswer: string;
   backExplanation: string;
   rootOrRef?: string;
+  scriptureRef?: ScriptureAnchorRef;
   sessionNumber?: number;
   isCustom?: boolean;
+}
+
+export interface OtNtConnection {
+  id: string;
+  otTitle: string;
+  otRefEs: string;
+  otBookId: string;
+  otChapter: number;
+  ntTitle: string;
+  ntRefEs: string;
+  ntBookId: string;
+  ntChapter: number;
+  explanation: string;
+  theme: string;
+  sessionNumber: number;
 }
 
 export interface CardMasteryState {
