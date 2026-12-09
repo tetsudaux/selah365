@@ -1,6 +1,6 @@
 import type { BibleProjectVideo, LiteraryGenre, SessionPlan } from '../types';
 import { BIBLE_BOOKS } from './books';
-import { getFirstSessionForBook } from './scheduleEngine';
+import { getFirstSessionForBook, getSessionNumberForChapter } from './scheduleEngine';
 
 function buildSearchUrl(query: string): string {
   return `https://www.youtube.com/@bibleproject/search?query=${encodeURIComponent(query)}`;
@@ -109,7 +109,7 @@ const PART_TWO_BOOK_VIDEOS: BibleProjectVideo[] = [
     youtubeId: 'F4isSyennFo',
     searchUrl: buildSearchUrl('Overview Genesis 12-50'),
     bookId: 'genesis',
-    recommendedSession: 4,
+    recommendedSession: getSessionNumberForChapter('genesis', 12),
   },
   {
     id: 'book-exodus-2',
@@ -121,7 +121,7 @@ const PART_TWO_BOOK_VIDEOS: BibleProjectVideo[] = [
     youtubeId: 'oNpTha80yyE',
     searchUrl: buildSearchUrl('Overview Exodus 19-40'),
     bookId: 'exodus',
-    recommendedSession: 24,
+    recommendedSession: getSessionNumberForChapter('exodus', 19),
   },
   {
     id: 'book-matthew-2',
@@ -133,7 +133,7 @@ const PART_TWO_BOOK_VIDEOS: BibleProjectVideo[] = [
     youtubeId: 'GGCF3OPWN14',
     searchUrl: buildSearchUrl('Overview Matthew 14-28'),
     bookId: 'matthew',
-    recommendedSession: 14,
+    recommendedSession: getSessionNumberForChapter('matthew', 14),
   },
   {
     id: 'book-luke-2',
@@ -145,7 +145,7 @@ const PART_TWO_BOOK_VIDEOS: BibleProjectVideo[] = [
     youtubeId: '26z_KhwNdD8',
     searchUrl: buildSearchUrl('Overview Luke 10-24'),
     bookId: 'luke',
-    recommendedSession: 54,
+    recommendedSession: getSessionNumberForChapter('luke', 10),
   },
 ];
 
@@ -479,7 +479,7 @@ export const VIDEO_BY_ID: Record<string, BibleProjectVideo> = Object.fromEntries
   ALL_BIBLE_PROJECT_VIDEOS.map((v) => [v.id, v])
 );
 
-const PRIMARY_GENRE_VIDEO_ID: Record<LiteraryGenre, string> = {
+export const PRIMARY_GENRE_VIDEO_ID: Record<LiteraryGenre, string> = {
   Narrative: 'htr-narrative',
   Gospel: 'htr-gospel',
   Poetry: 'htr-poetry',

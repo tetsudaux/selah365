@@ -398,6 +398,19 @@ export function getFirstSessionForBook(bookId: string): number {
   return found ? found.sessionNumber : 1;
 }
 
+const CHAPTER_TO_SESSION_MAP: Record<string, number> = Object.fromEntries(
+  SCHEDULE_260.flatMap((session) =>
+    session.allChapters.map((ch) => [ch.key, session.sessionNumber] as const)
+  )
+);
+
+/**
+ * Returns the exact session number (1..260) where a specific Bible chapter is read.
+ */
+export function getSessionNumberForChapter(bookId: string, chapter: number): number {
+  return CHAPTER_TO_SESSION_MAP[`${bookId}:${chapter}`] ?? getFirstSessionForBook(bookId);
+}
+
 export function formatSessionSummaryEn(session: SessionPlan): string {
   const parts = [
     ...session.otPassages.map((p) => p.labelEn),

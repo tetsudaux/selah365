@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -11,40 +12,44 @@ import {
   X,
 } from 'lucide-react';
 import type { RecallRating, StudyCardType } from '../types';
-import { isCardInJourneyScope } from '../data/studyDeck';
 import { buildYouVersionRvr60Url } from '../lib/rvr60Links';
-import {
-  BOX_LABELS,
-  computeDeckStats,
-  isCardDue,
-} from '../lib/spacedRepetition';
+import { BOX_LABELS, isCardDue } from '../lib/spacedRepetition';
 import { useApp } from '../context/useApp';
 
-type DeckScope = 'journey' | 'all_bible';
 type DeckFilter = 'DUE' | 'ALL' | StudyCardType;
 
 const CARD_BADGE_LABELS: Record<StudyCardType, string> = {
   THEOLOGY: 'Theology & OT↔NT',
   VOCAB: 'Biblical Concept',
   BIG_STORY: 'Big Story & Eras',
-  BOOK: '66 Books',
+  BOOK: 'Books',
   GENRE: 'Hermeneutics',
   CUSTOM: 'Personal Note',
 };
 
+const CATEGORY_CHIP_CONFIG: Array<{ value: StudyCardType; label: string }> = [
+  { value: 'THEOLOGY', label: 'Theology & OT↔NT' },
+  { value: 'VOCAB', label: 'Concepts' },
+  { value: 'BIG_STORY', label: 'Story & Eras' },
+  { value: 'BOOK', label: 'Books' },
+  { value: 'GENRE', label: 'Genres' },
+  { value: 'CUSTOM', label: 'Mine' },
+];
+
 export function StudyFlashcardsPanel() {
   const {
     state,
-    allStudyCards,
+    completedScope,
+    unlockedStudyCards,
+    deckStats,
     nextUncompletedSessionNumber,
-    activeSessionNumber,
+    jumpToSession,
     reviewStudyCard,
     addCustomStudyCard,
     deleteCustomStudyCard,
     openReflectWithCard,
   } = useApp();
 
-  const [scope, setScope] = useState<DeckScope>('journey');
   const [filter, setFilter] = useState<DeckFilter>('DUE');
   const [flipped, setFlipped] = useState(false);
   const [cursorIndex, setCursorIndex] = useState(0);
@@ -57,35 +62,36 @@ export function StudyFlashcardsPanel() {
   const [noteDraft, setNoteDraft] = useState('');
   const [refDraft, setRefDraft] = useState('');
 
-  // Highest session the learner has reached (at least 1, plus any higher active/completed session)
-  const maxSessionReached = useMemo(() => {
-    let highest = Math.max(1, activeSessionNumber, nextUncompletedSessionNumber);
-    for (const [k, sp] of Object.entries(state.sessions)) {
-      if (sp.completed) {
-        const num = Number(k);
-        if (num > highest) highest = num;
-      }
+  // Count strictly within completed-session unlocked cards
+  const typeCounts = useMemo(() => {
+    const counts: Record<StudyCardType, number> = {
+      THEOLOGY: 0,
+      VOCAB: 0,
+      BIG_STORY: 0,
+      BOOK: 0,
+      GENRE: 0,
+      CUSTOM: 0,
+    };
+    for (const card of unlockedStudyCards) {
+      counts[card.type] += 1;
     }
-    return highest;
-  }, [activeSessionNumber, nextUncompletedSessionNumber, state.sessions]);
+    return counts;
+  }, [unlockedStudyCards]);
 
-  const scopedCards = useMemo(() => {
-    if (scope === 'all_bible') return allStudyCards;
-    return allStudyCards.filter((card) => isCardInJourneyScope(card, maxSessionReached));
-  }, [allStudyCards, maxSessionReached, scope]);
-
-  const scopedStats = useMemo(
-    () => computeDeckStats(scopedCards, state.cardMastery),
-    [scopedCards, state.cardMastery]
-  );
+  const effectiveFilter: DeckFilter =
+    filter === 'DUE' || filter === 'ALL'
+      ? filter
+      : typeCounts[filter] > 0
+      ? filter
+      : 'DUE';
 
   const filteredDeck = useMemo(() => {
-    const base = scopedCards.filter((card) => {
-      if (filter === 'DUE') {
+    const base = unlockedStudyCards.filter((card) => {
+      if (effectiveFilter === 'DUE') {
         return isCardDue(state.cardMastery[card.id]);
       }
-      if (filter === 'ALL') return true;
-      return card.type === filter;
+      if (effectiveFilter === 'ALL') return true;
+      return card.type === effectiveFilter;
     });
 
     // Prioritize lower Leitner boxes first (highest spaced-repetition ROI)
@@ -94,7 +100,7 @@ export function StudyFlashcardsPanel() {
       const boxB = state.cardMastery[b.id]?.box ?? 1;
       return boxA - boxB;
     });
-  }, [scopedCards, filter, state.cardMastery]);
+  }, [unlockedStudyCards, effectiveFilter, state.cardMastery]);
 
   const activeCard =
     filteredDeck.length > 0 ? filteredDeck[cursorIndex % filteredDeck.length] : null;
@@ -113,16 +119,16 @@ export function StudyFlashcardsPanel() {
           : `Fast-tracked toward mastery (+${xp} XP)`;
       setLastXpToast(label);
       setFlipped(false);
-      if (filter !== 'DUE') {
+      if (effectiveFilter !== 'DUE') {
         setCursorIndex((prev) => prev + 1);
       } else {
         setCursorIndex(0);
       }
     },
-    [activeCard, filter, reviewStudyCard]
+    [activeCard, effectiveFilter, reviewStudyCard]
   );
 
-  // Clean keyboard ergonomics for desktop study sessions (Space = reveal, 1/2/3 = rate)
+  // Desktop study keyboard ergonomics (Space = reveal, 1/2/3 = rate)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (composerOpen || !activeCard) return;
@@ -158,12 +164,14 @@ export function StudyFlashcardsPanel() {
 
   const handleCreateCustomCard = () => {
     if (!frontDraft.trim() || !backDraft.trim()) return;
+    const latestCompletedSession =
+      completedScope.completedSessions[completedScope.completedSessions.length - 1];
     addCustomStudyCard({
       frontPrompt: frontDraft,
       backAnswer: backDraft,
       backExplanation: noteDraft,
       rootOrRef: refDraft,
-      sessionNumber: state.activeSessionNumber,
+      sessionNumber: latestCompletedSession,
     });
     setFrontDraft('');
     setBackDraft('');
@@ -175,43 +183,24 @@ export function StudyFlashcardsPanel() {
     setFlipped(false);
   };
 
+  const visibleCategoryChips = CATEGORY_CHIP_CONFIG.filter(
+    (chip) => typeCounts[chip.value] > 0
+  );
+
   return (
     <div className="space-y-4 animate-fade-in">
-      {/* Scope Row (My Journey vs Full Bible) + Add Card */}
+      {/* Quiet Deck Header + New Personal Card */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
-          <button
-            id="deck-scope-journey"
-            type="button"
-            onClick={() => {
-              setScope('journey');
-              setCursorIndex(0);
-              setFlipped(false);
-            }}
-            className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-              scope === 'journey'
-                ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold shadow-xs'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-            }`}
-          >
-            My Journey (S1–S{maxSessionReached})
-          </button>
-          <button
-            id="deck-scope-all"
-            type="button"
-            onClick={() => {
-              setScope('all_bible');
-              setCursorIndex(0);
-              setFlipped(false);
-            }}
-            className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-              scope === 'all_bible'
-                ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold shadow-xs'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-            }`}
-          >
-            Full Bible ({allStudyCards.length})
-          </button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-meta text-[11px] text-[var(--ink-muted)] px-0.5">
+          <span>New {deckStats.boxCounts[1]}</span>
+          <span>·</span>
+          <span>Familiar {deckStats.boxCounts[2]}</span>
+          <span>·</span>
+          <span>Strong {deckStats.boxCounts[3]}</span>
+          <span>·</span>
+          <span className="text-[var(--sage-strong)]">
+            Mastered {deckStats.boxCounts[4]}
+          </span>
         </div>
 
         <button
@@ -225,20 +214,26 @@ export function StudyFlashcardsPanel() {
         </button>
       </div>
 
-      {/* Category Filter Chips (100% Biblical Study Categories) */}
+      {/* Category Filter Chips (ONLY populated categories from completed sessions) */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {(
-          [
-            { value: 'DUE', label: `Due (${scopedStats.dueToday})` },
-            { value: 'THEOLOGY', label: 'Theology & OT↔NT' },
-            { value: 'VOCAB', label: 'Concepts' },
-            { value: 'BIG_STORY', label: 'Story & Eras' },
-            { value: 'BOOK', label: '66 Books' },
-            { value: 'GENRE', label: 'Genres' },
-            { value: 'CUSTOM', label: `Mine (${state.customCards.length})` },
-            { value: 'ALL', label: `All (${scopedStats.total})` },
-          ] as const
-        ).map((chip) => (
+        <button
+          id="deck-filter-due"
+          type="button"
+          onClick={() => {
+            setFilter('DUE');
+            setCursorIndex(0);
+            setFlipped(false);
+          }}
+          className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+            effectiveFilter === 'DUE'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent-border)] font-semibold'
+              : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
+          }`}
+        >
+          Due ({deckStats.dueToday})
+        </button>
+
+        {visibleCategoryChips.map((chip) => (
           <button
             key={chip.value}
             id={`deck-filter-${chip.value.toLowerCase()}`}
@@ -249,14 +244,31 @@ export function StudyFlashcardsPanel() {
               setFlipped(false);
             }}
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-              filter === chip.value
+              effectiveFilter === chip.value
                 ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent-border)] font-semibold'
                 : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
             }`}
           >
-            {chip.label}
+            {chip.value === 'CUSTOM' ? `Mine (${typeCounts.CUSTOM})` : chip.label}
           </button>
         ))}
+
+        <button
+          id="deck-filter-all"
+          type="button"
+          onClick={() => {
+            setFilter('ALL');
+            setCursorIndex(0);
+            setFlipped(false);
+          }}
+          className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+            effectiveFilter === 'ALL'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent-border)] font-semibold'
+              : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
+          }`}
+        >
+          All ({deckStats.total})
+        </button>
       </div>
 
       {/* Custom Card Composer */}
@@ -268,7 +280,7 @@ export function StudyFlashcardsPanel() {
               type="text"
               value={frontDraft}
               onChange={(e) => setFrontDraft(e.target.value)}
-              placeholder="Question or biblical truth (e.g. Why did David refuse to harm Saul?)"
+              placeholder="Question or biblical truth from a completed session"
               className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--ink)]"
             />
             <input
@@ -294,7 +306,7 @@ export function StudyFlashcardsPanel() {
               type="text"
               value={refDraft}
               onChange={(e) => setRefDraft(e.target.value)}
-              placeholder="Passage ref (e.g. 1 Samuel 24)"
+              placeholder="Passage ref (e.g. Génesis 1)"
               className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-mono-meta text-[var(--ink)]"
             />
           </div>
@@ -312,17 +324,6 @@ export function StudyFlashcardsPanel() {
           </div>
         </div>
       )}
-
-      {/* Quiet Inline Leitner Summary */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-meta text-[11px] text-[var(--ink-muted)] px-0.5">
-        <span>New {scopedStats.boxCounts[1]}</span>
-        <span>·</span>
-        <span>Familiar {scopedStats.boxCounts[2]}</span>
-        <span>·</span>
-        <span>Strong {scopedStats.boxCounts[3]}</span>
-        <span>·</span>
-        <span className="text-[var(--sage-strong)]">Mastered {scopedStats.boxCounts[4]}</span>
-      </div>
 
       {/* Feedback Toast */}
       {lastXpToast && (
@@ -354,32 +355,13 @@ export function StudyFlashcardsPanel() {
         <div className="editorial-card p-8 text-center space-y-3">
           <CheckCircle2 className="h-8 w-8 mx-auto text-[var(--sage)]" />
           <h3 className="font-serif-editorial text-2xl font-medium text-[var(--ink)]">
-            {filter === 'DUE'
-              ? 'All caught up in this scope'
-              : filter === 'CUSTOM'
-              ? 'No personal cards yet'
-              : 'No cards in this filter'}
+            All caught up
           </h3>
           <p className="text-xs sm:text-sm text-[var(--ink-secondary)] max-w-md mx-auto">
-            {scope === 'journey'
-              ? 'Switch to Full Bible to study ahead across all 66 books, covenants, and OT↔NT connections.'
-              : 'Browse all cards or create a personal study card from today’s reading.'}
+            You’ve reviewed every due card from your completed sessions. Complete Session{' '}
+            {nextUncompletedSessionNumber} to unlock new cards, or browse your deck.
           </p>
           <div className="flex flex-wrap justify-center gap-2 pt-1">
-            {scope === 'journey' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setScope('all_bible');
-                  setFilter('DUE');
-                  setCursorIndex(0);
-                }}
-                className="rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--sage)' }}
-              >
-                Explore Full Bible ({allStudyCards.length})
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -388,7 +370,16 @@ export function StudyFlashcardsPanel() {
               }}
               className="rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
             >
-              Browse All
+              Browse All ({deckStats.total})
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpToSession(nextUncompletedSessionNumber)}
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white dark:text-[#111214] cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-strong)' }}
+            >
+              Continue Session {nextUncompletedSessionNumber}
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

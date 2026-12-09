@@ -118,6 +118,7 @@ function buildBigStoryCards(): StudyCard[] {
       backExplanation: era.description,
       rootOrRef: era.movement,
       sessionNumber: firstSession,
+      unlockEraId: era.id,
     };
   });
 
@@ -142,6 +143,7 @@ function buildAll66BookCards(): StudyCard[] {
       labelEs: `${book.nameEs} 1`,
     },
     sessionNumber: BOOK_FIRST_SESSION_MAP[book.id] ?? 1,
+    unlockBookId: book.id,
   }));
 }
 
@@ -168,7 +170,7 @@ function buildGenreCards(): StudyCard[] {
     backAnswer: GENRE_ESSENTIALS[genre].coreRule,
     backExplanation: `${GENRE_MICRO_TIPS[genre]} Pitfall to avoid: ${GENRE_ESSENTIALS[genre].keyPitfall}`,
     rootOrRef: `Genre · ${genre}`,
-    sessionNumber: 1,
+    unlockGenre: genre,
   }));
 }
 
@@ -179,13 +181,3 @@ export const BUILTIN_STUDY_CARDS: StudyCard[] = [
   ...buildGenreCards(),
   ...buildAll66BookCards(),
 ];
-
-/**
- * Returns true if a card belongs to the learner's current reading journey
- * (reached sessions + foundational hermeneutics & custom cards).
- */
-export function isCardInJourneyScope(card: StudyCard, maxSessionReached: number): boolean {
-  if (card.isCustom || card.type === 'GENRE') return true;
-  if (card.sessionNumber === undefined) return true;
-  return card.sessionNumber <= Math.max(1, maxSessionReached);
-}

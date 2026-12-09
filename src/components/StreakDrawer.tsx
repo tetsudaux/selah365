@@ -18,10 +18,13 @@ export function StreakDrawer() {
     streak,
     streakDrawerOpen,
     setStreakDrawerOpen,
+    unlockedStudyCards,
     navigate,
   } = useApp();
 
   if (!streakDrawerOpen) return null;
+
+  const hasUnlockedCards = unlockedStudyCards.length > 0;
 
   const handleQuickLaunch = (target: 'today' | 'cards' | 'reflect') => {
     setStreakDrawerOpen(false);
@@ -230,7 +233,11 @@ export function StreakDrawer() {
                 Welcome back — both shields are ready whenever you start again.
               </p>
             )}
-            <div className="grid grid-cols-3 gap-2">
+            <div
+              className={`grid gap-2 ${
+                hasUnlockedCards ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
               <button
                 id="streak-quick-read-btn"
                 type="button"
@@ -240,15 +247,17 @@ export function StreakDrawer() {
                 <BookOpen className="h-4 w-4 text-[var(--accent)]" />
                 <span>Read</span>
               </button>
-              <button
-                id="streak-quick-cards-btn"
-                type="button"
-                onClick={() => handleQuickLaunch('cards')}
-                className="flex flex-col items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] py-2.5 px-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
-              >
-                <Layers className="h-4 w-4 text-[var(--accent)]" />
-                <span>Cards</span>
-              </button>
+              {hasUnlockedCards && (
+                <button
+                  id="streak-quick-cards-btn"
+                  type="button"
+                  onClick={() => handleQuickLaunch('cards')}
+                  className="flex flex-col items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] py-2.5 px-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
+                >
+                  <Layers className="h-4 w-4 text-[var(--accent)]" />
+                  <span>Cards</span>
+                </button>
+              )}
               <button
                 id="streak-quick-pray-btn"
                 type="button"

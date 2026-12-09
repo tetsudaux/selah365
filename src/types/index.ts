@@ -181,6 +181,12 @@ export interface StudyCard {
   rootOrRef?: string;
   scriptureRef?: ScriptureAnchorRef;
   sessionNumber?: number;
+  /** Unlocks when any completed session includes this canonical book */
+  unlockBookId?: string;
+  /** Unlocks when any completed session includes this literary genre */
+  unlockGenre?: LiteraryGenre;
+  /** Unlocks when any completed session belongs to this Biblical Era */
+  unlockEraId?: string;
   isCustom?: boolean;
 }
 

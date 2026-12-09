@@ -10,8 +10,12 @@ import type {
   UserSettings,
   WeeklyReviewProgress,
 } from '../types';
-import { SCHEDULE_260, getSessionByNumber, getSessionsForWeek } from '../data/scheduleEngine';
-import { BUILTIN_STUDY_CARDS, isCardInJourneyScope } from '../data/studyDeck';
+import { SCHEDULE_260, getSessionByNumber } from '../data/scheduleEngine';
+import { BUILTIN_STUDY_CARDS } from '../data/studyDeck';
+import {
+  computeCompletedStudyScope,
+  isCardUnlockedByCompletedSessions,
+} from '../lib/completedScope';
 import { getTodayIso } from '../lib/dateUtils';
 import {
   clearRuntimeFirebaseConfig,
@@ -702,31 +706,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [stateCustomCards]
   );
 
+  const completedScope = useMemo(
+    () => computeCompletedStudyScope(stateSessions),
+    [stateSessions]
+  );
+
+  const unlockedStudyCards = useMemo(
+    () =>
+      allStudyCards.filter((card) =>
+        isCardUnlockedByCompletedSessions(card, completedScope)
+      ),
+    [allStudyCards, completedScope]
+  );
+
   const {
     completedSessionsCount,
     completedChaptersCount,
     nextUncompletedSessionNumber,
-    maxSessionReached,
     unlockedReviewWeeks,
     uncompletedReviewWeeks,
   } = useMemo(() => {
-    let completedCount = 0;
-    const chapterSet = new Set<string>();
+    const chapterSet = new Set<string>(completedScope.completedChapterKeys);
     let firstIncomplete = 260;
     let foundIncomplete = false;
-    let highestCompleted = 1;
 
     for (const s of SCHEDULE_260) {
       const p = stateSessions[s.sessionNumber];
-      if (p?.completed) {
-        completedCount += 1;
-        if (s.sessionNumber > highestCompleted) {
-          highestCompleted = s.sessionNumber;
-        }
-        for (const ch of s.allChapters) {
-          chapterSet.add(ch.key);
-        }
-      } else {
+      if (!p?.completed) {
         if (!foundIncomplete) {
           firstIncomplete = s.sessionNumber;
           foundIncomplete = true;
@@ -739,35 +745,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const unlocked: number[] = [];
-    const uncompleted: number[] = [];
-    for (let week = 1; week <= 52; week++) {
-      const weekSessions = getSessionsForWeek(week);
-      const allFiveDone = weekSessions.every((ws) => stateSessions[ws.sessionNumber]?.completed);
-      if (allFiveDone) {
-        unlocked.push(week);
-        if (!stateWeeklyReviews[week]?.completed) {
-          uncompleted.push(week);
-        }
-      }
-    }
+    const unlocked = completedScope.completedWeeks;
+    const uncompleted = unlocked.filter((wk) => !stateWeeklyReviews[wk]?.completed);
 
     return {
-      completedSessionsCount: completedCount,
+      completedSessionsCount: completedScope.completedCount,
       completedChaptersCount: chapterSet.size,
       nextUncompletedSessionNumber: firstIncomplete,
-      maxSessionReached: Math.max(1, state.activeSessionNumber, firstIncomplete, highestCompleted),
       unlockedReviewWeeks: unlocked,
       uncompletedReviewWeeks: uncompleted,
     };
-  }, [state.activeSessionNumber, stateSessions, stateWeeklyReviews]);
+  }, [completedScope, stateSessions, stateWeeklyReviews]);
 
-  const deckStats = useMemo(() => {
-    const journeyCards = allStudyCards.filter((card) =>
-      isCardInJourneyScope(card, maxSessionReached)
-    );
-    return computeDeckStats(journeyCards, stateCardMastery, todayIso);
-  }, [allStudyCards, maxSessionReached, stateCardMastery, todayIso]);
+  const deckStats = useMemo(
+    () => computeDeckStats(unlockedStudyCards, stateCardMastery, todayIso),
+    [unlockedStudyCards, stateCardMastery, todayIso]
+  );
 
   const streak = useMemo(
     () => computeStreakSummary(stateActivityLog, todayIso),
@@ -910,7 +903,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     toggleVideoWatched,
     setCustomVideoId,
     saveWeeklyReview,
+    completedScope,
     allStudyCards,
+    unlockedStudyCards,
     deckStats,
     reviewStudyCard,
     addCustomStudyCard,

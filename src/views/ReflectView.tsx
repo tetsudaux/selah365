@@ -72,7 +72,7 @@ export function ReflectView() {
   const {
     state,
     activeSessionNumber,
-    allStudyCards,
+    unlockedStudyCards,
     reflectCardId,
     setReflectCardId,
     addPrayer,
@@ -86,7 +86,7 @@ export function ReflectView() {
   const [tab, setTab] = useState<ReflectTab>('meditate');
   const [manualSource, setManualSource] = useState<ReflectSource | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string>(
-    () => reflectCardId ?? allStudyCards[0]?.id ?? ''
+    () => reflectCardId ?? unlockedStudyCards[0]?.id ?? ''
   );
 
   // If user jumped here from a specific Study Card in Review, open in 'review' mode cleanly
@@ -96,14 +96,14 @@ export function ReflectView() {
   const session = useMemo(() => getSessionByNumber(activeSessionNumber), [activeSessionNumber]);
   const guide = useMemo(() => getStudyGuideForSession(session), [session]);
 
-  // Cards prioritized for review-based meditation: recently reviewed cards first, then today's session vocab
+  // Cards strictly from completed sessions: recently reviewed cards first
   const reviewCandidates = useMemo(() => {
     const reviewedIds = Object.entries(state.cardMastery)
       .filter(([, m]) => m.reviewsCount > 0)
       .sort((a, b) => (b[1].lastReviewedAt ?? '').localeCompare(a[1].lastReviewedAt ?? ''))
       .map(([id]) => id);
 
-    const byId = new Map(allStudyCards.map((c) => [c.id, c]));
+    const byId = new Map(unlockedStudyCards.map((c) => [c.id, c]));
     const prioritized: StudyCard[] = [];
     const seen = new Set<string>();
 
@@ -114,7 +114,7 @@ export function ReflectView() {
         prioritized.push(card);
       }
     }
-    for (const card of allStudyCards) {
+    for (const card of unlockedStudyCards) {
       if (!seen.has(card.id)) {
         seen.add(card.id);
         prioritized.push(card);
@@ -122,15 +122,15 @@ export function ReflectView() {
       if (prioritized.length >= 24) break;
     }
     return prioritized;
-  }, [allStudyCards, state.cardMastery]);
+  }, [unlockedStudyCards, state.cardMastery]);
 
   const activeReviewCard: StudyCard | null = useMemo(() => {
     return (
-      allStudyCards.find((c) => c.id === effectiveCardId) ??
+      unlockedStudyCards.find((c) => c.id === effectiveCardId) ??
       reviewCandidates[0] ??
       null
     );
-  }, [allStudyCards, effectiveCardId, reviewCandidates]);
+  }, [unlockedStudyCards, effectiveCardId, reviewCandidates]);
 
   // Active Scripture context derived from either Today's Study or the chosen Review Card
   const anchorSummaryEs =
@@ -489,6 +489,19 @@ export function ReflectView() {
                     );
                   })}
                 </div>
+              </div>
+            ) : reviewCandidates.length === 0 ? (
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-center space-y-2">
+                <p className="text-xs text-[var(--ink-secondary)]">
+                  Complete your first session to meditate on cards from Review.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setManualSource('today')}
+                  className="text-xs font-medium text-[var(--accent-strong)] hover:underline cursor-pointer"
+                >
+                  Use Today’s Study instead →
+                </button>
               </div>
             ) : (
               <div className="space-y-3">

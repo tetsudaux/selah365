@@ -353,13 +353,11 @@ export function getWeeklyReviewData(weekNumber: number): WeeklyReviewData {
     weekNumber * 37 + 5
   );
 
-  // Q3: Genuine Biblical Hermeneutics OR OT↔NT Typology question tied to this week's books/genre
+  // Q3: Genuine Biblical Hermeneutics OR OT↔NT Typology question strictly from this week's sessions
   const matchingOtNt = OT_NT_CONNECTIONS.find(
     (c) =>
-      c.otBookId === otBook.id ||
-      c.ntBookId === ntBook.id ||
-      (c.sessionNumber >= firstSession.sessionNumber &&
-        c.sessionNumber <= lastSession.sessionNumber)
+      c.sessionNumber >= firstSession.sessionNumber &&
+      c.sessionNumber <= lastSession.sessionNumber
   );
 
   let q3: WeeklyQuizQuestion;

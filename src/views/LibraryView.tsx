@@ -1,45 +1,51 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Search, Video } from 'lucide-react';
 import type { VideoCategory } from '../types';
-import { ALL_BIBLE_PROJECT_VIDEOS } from '../data/bibleProjectRegistry';
-import { getSessionByNumber } from '../data/scheduleEngine';
+import { getUnlockedVideos } from '../lib/completedScope';
 import { useApp } from '../context/useApp';
 import { BibleProjectCard } from '../components/BibleProjectCard';
 
-type CategoryFilter = 'CURRENT' | 'ALL' | VideoCategory;
+type CategoryFilter = 'ALL' | VideoCategory;
 type WatchFilter = 'all' | 'unwatched' | 'watched' | 'verified';
 
 export function LibraryView({ embedded = false }: { embedded?: boolean }) {
-  const { state, activeSessionNumber, jumpToSession } = useApp();
-  const [category, setCategory] = useState<CategoryFilter>('CURRENT');
+  const { state, completedScope, jumpToSession } = useApp();
+  const [category, setCategory] = useState<CategoryFilter>('ALL');
   const [watchFilter, setWatchFilter] = useState<WatchFilter>('all');
   const [query, setQuery] = useState('');
 
-  const watchedCount = state.watchedVideoIds.length;
-  const totalCount = ALL_BIBLE_PROJECT_VIDEOS.length;
+  // Strictly ONLY BibleProject videos belonging to fully completed sessions
+  const unlockedVideos = useMemo(
+    () => getUnlockedVideos(completedScope),
+    [completedScope]
+  );
 
-  const currentReadingContext = useMemo(() => {
-    const session = getSessionByNumber(activeSessionNumber);
-    const bookIds = new Set<string>(session.allChapters.map((c) => c.bookId));
-    const genres = new Set<string>([
-      ...session.otPassages.map((p) => p.genre),
-      session.ntPassage.genre,
-      ...(session.psalmPassage ? [session.psalmPassage.genre] : []),
-    ]);
-    return { bookIds, genres };
-  }, [activeSessionNumber]);
+  const categoryCounts = useMemo(() => {
+    const counts: Record<VideoCategory, number> = {
+      BOOK_OVERVIEW: 0,
+      HOW_TO_READ: 0,
+      THEME_WORD_STUDY: 0,
+    };
+    for (const v of unlockedVideos) {
+      counts[v.category] += 1;
+    }
+    return counts;
+  }, [unlockedVideos]);
+
+  const effectiveCategory: CategoryFilter =
+    category === 'ALL' || categoryCounts[category] > 0 ? category : 'ALL';
+
+  const totalCount = unlockedVideos.length;
+  const watchedCount = useMemo(
+    () =>
+      unlockedVideos.filter((v) => state.watchedVideoIds.includes(v.id)).length,
+    [state.watchedVideoIds, unlockedVideos]
+  );
 
   const filteredVideos = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ALL_BIBLE_PROJECT_VIDEOS.filter((v) => {
-      if (category === 'CURRENT') {
-        const matchesBook = Boolean(v.bookId && currentReadingContext.bookIds.has(v.bookId));
-        const matchesGenre = Boolean(v.genre && currentReadingContext.genres.has(v.genre));
-        const matchesNearSession =
-          v.recommendedSession !== undefined &&
-          Math.abs(v.recommendedSession - activeSessionNumber) <= 5;
-        if (!matchesBook && !matchesGenre && !matchesNearSession) return false;
-      } else if (category !== 'ALL' && v.category !== category) {
+    return unlockedVideos.filter((v) => {
+      if (effectiveCategory !== 'ALL' && v.category !== effectiveCategory) {
         return false;
       }
 
@@ -58,13 +64,42 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
       return true;
     });
   }, [
-    activeSessionNumber,
-    category,
-    currentReadingContext,
+    effectiveCategory,
     query,
     state.customVideoIds,
     state.watchedVideoIds,
+    unlockedVideos,
     watchFilter,
+  ]);
+
+  const categoryTabs = useMemo(() => {
+    const tabs: Array<{ value: CategoryFilter; label: string }> = [
+      { value: 'ALL', label: `All (${totalCount})` },
+    ];
+    if (categoryCounts.BOOK_OVERVIEW > 0) {
+      tabs.push({
+        value: 'BOOK_OVERVIEW',
+        label: `Books (${categoryCounts.BOOK_OVERVIEW})`,
+      });
+    }
+    if (categoryCounts.HOW_TO_READ > 0) {
+      tabs.push({
+        value: 'HOW_TO_READ',
+        label: `How to Read (${categoryCounts.HOW_TO_READ})`,
+      });
+    }
+    if (categoryCounts.THEME_WORD_STUDY > 0) {
+      tabs.push({
+        value: 'THEME_WORD_STUDY',
+        label: `Themes (${categoryCounts.THEME_WORD_STUDY})`,
+      });
+    }
+    return tabs;
+  }, [
+    categoryCounts.BOOK_OVERVIEW,
+    categoryCounts.HOW_TO_READ,
+    categoryCounts.THEME_WORD_STUDY,
+    totalCount,
   ]);
 
   return (
@@ -80,25 +115,17 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
         </header>
       )}
 
-      {/* Minimalist Filter Row */}
+      {/* Minimalist Filter Row (ONLY completed-session videos) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { value: 'CURRENT', label: `For S${activeSessionNumber}` },
-              { value: 'HOW_TO_READ', label: 'How to Read' },
-              { value: 'BOOK_OVERVIEW', label: 'Books' },
-              { value: 'THEME_WORD_STUDY', label: 'Themes' },
-              { value: 'ALL', label: `All (${totalCount})` },
-            ] as const
-          ).map((tab) => (
+          {categoryTabs.map((tab) => (
             <button
               key={tab.value}
               id={`library-cat-${tab.value.toLowerCase()}`}
               type="button"
               onClick={() => setCategory(tab.value)}
               className={`rounded-full px-3 py-1 text-xs font-medium border transition-colors cursor-pointer ${
-                category === tab.value
+                effectiveCategory === tab.value
                   ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent-border)] font-semibold'
                   : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
               }`}
@@ -121,7 +148,7 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search Genesis, Covenant, Poetry, Matthew..."
+            placeholder="Search videos from completed sessions..."
             className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
           />
         </div>
@@ -143,36 +170,43 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
       {filteredVideos.length === 0 ? (
         <div className="editorial-card p-8 text-center space-y-2">
           <Video className="h-6 w-6 mx-auto text-[var(--ink-muted)]" />
-          <p className="text-sm text-[var(--ink-secondary)]">No matching videos.</p>
-          <button
-            type="button"
-            onClick={() => {
-              setCategory('ALL');
-              setWatchFilter('all');
-              setQuery('');
-            }}
-            className="rounded-xl border border-[var(--border)] px-3 py-1 text-xs text-[var(--ink)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-          >
-            Show all
-          </button>
+          <p className="text-sm text-[var(--ink-secondary)]">
+            {totalCount === 0
+              ? 'No videos unlocked yet from completed sessions.'
+              : 'No matching videos.'}
+          </p>
+          {totalCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setCategory('ALL');
+                setWatchFilter('all');
+                setQuery('');
+              }}
+              className="rounded-xl border border-[var(--border)] px-3 py-1 text-xs text-[var(--ink)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            >
+              Show all ({totalCount})
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
           {filteredVideos.map((video) => (
             <div key={video.id} className="space-y-1">
               <BibleProjectCard video={video} />
-              {video.recommendedSession && (
-                <div className="flex justify-end px-1">
-                  <button
-                    type="button"
-                    onClick={() => jumpToSession(video.recommendedSession!)}
-                    className="inline-flex items-center gap-1 font-mono-meta text-[11px] text-[var(--ink-muted)] hover:text-[var(--accent-strong)] cursor-pointer"
-                  >
-                    Session {video.recommendedSession}
-                    <ArrowRight className="h-3 w-3" />
-                  </button>
-                </div>
-              )}
+              {video.recommendedSession !== undefined &&
+                completedScope.completedSessionNumbers.has(video.recommendedSession) && (
+                  <div className="flex justify-end px-1">
+                    <button
+                      type="button"
+                      onClick={() => jumpToSession(video.recommendedSession!)}
+                      className="inline-flex items-center gap-1 font-mono-meta text-[11px] text-[var(--ink-muted)] hover:text-[var(--accent-strong)] cursor-pointer"
+                    >
+                      Session {video.recommendedSession}
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
             </div>
           ))}
         </div>

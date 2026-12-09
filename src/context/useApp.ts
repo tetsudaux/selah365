@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import type { DeckStats, GamificationSummary } from '../lib/spacedRepetition';
 import type { CloudSyncStatus, CloudUserProfile } from '../lib/firebaseSync';
+import type { CompletedStudyScope } from '../lib/completedScope';
 
 export interface AppContextValue {
   state: SelahStorageState;
@@ -35,8 +36,10 @@ export interface AppContextValue {
   toggleVideoWatched: (videoId: string) => void;
   setCustomVideoId: (videoId: string, youtubeId: string | null) => void;
   saveWeeklyReview: (weekNumber: number, progress: WeeklyReviewProgress) => void;
-  // Pedagogical Study Deck & Drills
+  // Pedagogical Study Deck & Drills (strictly completed-session scoped)
+  completedScope: CompletedStudyScope;
   allStudyCards: StudyCard[];
+  unlockedStudyCards: StudyCard[];
   deckStats: DeckStats;
   reviewStudyCard: (cardId: string, rating: RecallRating) => number;
   addCustomStudyCard: (input: {

@@ -8,14 +8,9 @@ import {
   SearchCheck,
   Sparkles,
 } from 'lucide-react';
-import type { BiblicalEra, LiteraryGenre } from '../types';
-import {
-  BIBLICAL_CONCEPTS_BANK,
-  GENRE_ESSENTIALS,
-  OT_NT_CONNECTIONS,
-} from '../data/biblicalStudyBank';
-import { BIBLE_BOOKS } from '../data/books';
-import { BIBLICAL_ERAS } from '../data/eras';
+import type { BibleBook, BiblicalEra, LiteraryGenre, OtNtConnection } from '../types';
+import { GENRE_ESSENTIALS, type BiblicalConceptEntry } from '../data/biblicalStudyBank';
+import { getUnlockedDrillsData } from '../lib/completedScope';
 import { useApp } from '../context/useApp';
 
 type DrillKind = 'otnt' | 'concepts' | 'timeline' | 'detective';
@@ -33,27 +28,68 @@ function seededShuffle<T>(items: T[], seed: number): T[] {
 }
 
 export function InteractiveDrillsPanel() {
-  const { recordDrillComplete } = useApp();
+  const { completedScope, recordDrillComplete } = useApp();
   const [activeDrill, setActiveDrill] = useState<DrillKind>('otnt');
 
-  const drills: Array<{
-    kind: DrillKind;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { kind: 'otnt', label: 'OT ↔ NT', icon: GitCompareArrows },
-    { kind: 'concepts', label: 'Concepts', icon: BookOpen },
-    { kind: 'timeline', label: 'Timeline', icon: ArrowUpDown },
-    { kind: 'detective', label: '66 Books', icon: SearchCheck },
-  ];
+  const unlocked = useMemo(
+    () => getUnlockedDrillsData(completedScope),
+    [completedScope]
+  );
+
+  // ONLY surface drills that have enough completed-session items to play
+  const availableDrills = useMemo(() => {
+    const list: Array<{
+      kind: DrillKind;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+    }> = [];
+
+    if (unlocked.canPlayOtNt) {
+      list.push({ kind: 'otnt', label: 'OT ↔ NT', icon: GitCompareArrows });
+    }
+    if (unlocked.canPlayConcepts) {
+      list.push({ kind: 'concepts', label: 'Concepts', icon: BookOpen });
+    }
+    if (unlocked.canPlayBooksGenres) {
+      list.push({ kind: 'detective', label: 'Books & Genres', icon: SearchCheck });
+    }
+    if (unlocked.canPlayTimeline) {
+      list.push({ kind: 'timeline', label: 'Timeline', icon: ArrowUpDown });
+    }
+    return list;
+  }, [
+    unlocked.canPlayBooksGenres,
+    unlocked.canPlayConcepts,
+    unlocked.canPlayOtNt,
+    unlocked.canPlayTimeline,
+  ]);
+
+  const effectiveDrill: DrillKind | null = availableDrills.some(
+    (d) => d.kind === activeDrill
+  )
+    ? activeDrill
+    : availableDrills[0]?.kind ?? null;
+
+  if (!effectiveDrill) {
+    return (
+      <div className="editorial-card p-6 text-center space-y-1.5">
+        <p className="text-sm font-medium text-[var(--ink)]">
+          Complete another session to unlock drills
+        </p>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          Interactive drills appear automatically once completed sessions cover at least two items to compare.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 animate-fade-in">
-      {/* Minimalist 4-Pill Drill Selector */}
+      {/* Minimalist Pill Selector (ONLY unlocked completed-session drills) */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {drills.map((item) => {
+        {availableDrills.map((item) => {
           const Icon = item.icon;
-          const active = activeDrill === item.kind;
+          const active = effectiveDrill === item.kind;
           return (
             <button
               key={item.kind}
@@ -73,17 +109,34 @@ export function InteractiveDrillsPanel() {
         })}
       </div>
 
-      {activeDrill === 'otnt' && (
-        <OtNtTypologyDrill onComplete={() => recordDrillComplete(10)} />
+      {effectiveDrill === 'otnt' && (
+        <OtNtTypologyDrill
+          key={`otnt-${unlocked.otNtConnections.length}`}
+          pool={unlocked.otNtConnections}
+          onComplete={() => recordDrillComplete(10)}
+        />
       )}
-      {activeDrill === 'concepts' && (
-        <BiblicalConceptsDrill onComplete={() => recordDrillComplete(10)} />
+      {effectiveDrill === 'concepts' && (
+        <BiblicalConceptsDrill
+          key={`concepts-${unlocked.concepts.length}`}
+          pool={unlocked.concepts}
+          onComplete={() => recordDrillComplete(10)}
+        />
       )}
-      {activeDrill === 'timeline' && (
-        <BigStorySequencerDrill onComplete={() => recordDrillComplete(10)} />
+      {effectiveDrill === 'detective' && (
+        <BookGenreDetectiveDrill
+          key={`detective-${unlocked.books.length}-${unlocked.genres.length}`}
+          books={unlocked.books}
+          genres={unlocked.genres}
+          onComplete={() => recordDrillComplete(10)}
+        />
       )}
-      {activeDrill === 'detective' && (
-        <BookGenreDetectiveDrill onComplete={() => recordDrillComplete(10)} />
+      {effectiveDrill === 'timeline' && (
+        <BigStorySequencerDrill
+          key={`timeline-${unlocked.eras.length}`}
+          pool={unlocked.eras}
+          onComplete={() => recordDrillComplete(10)}
+        />
       )}
     </div>
   );
@@ -92,7 +145,13 @@ export function InteractiveDrillsPanel() {
 /* =========================================================================
    DRILL 1: OLD TESTAMENT ↔ NEW TESTAMENT TYPOLOGY & FULFILLMENT
    ========================================================================= */
-function OtNtTypologyDrill({ onComplete }: { onComplete: () => void }) {
+function OtNtTypologyDrill({
+  pool,
+  onComplete,
+}: {
+  pool: OtNtConnection[];
+  onComplete: () => void;
+}) {
   const [round, setRound] = useState(1);
   const [selectedOtId, setSelectedOtId] = useState<string | null>(null);
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
@@ -100,15 +159,17 @@ function OtNtTypologyDrill({ onComplete }: { onComplete: () => void }) {
   const [mismatchHint, setMismatchHint] = useState<string | null>(null);
   const [roundAwarded, setRoundAwarded] = useState(false);
 
+  const pairCount = Math.min(4, pool.length);
+
   const pairs = useMemo(() => {
-    return seededShuffle(OT_NT_CONNECTIONS, round * 11 + 3).slice(0, 4);
-  }, [round]);
+    return seededShuffle(pool, round * 11 + 3).slice(0, pairCount);
+  }, [pairCount, pool, round]);
 
   const rightColumn = useMemo(() => {
     return seededShuffle(pairs, round * 23 + 7);
   }, [pairs, round]);
 
-  const allMatched = matchedIds.length === pairs.length;
+  const allMatched = matchedIds.length === pairs.length && pairs.length > 0;
 
   const handlePickNt = (ntId: string) => {
     if (!selectedOtId || matchedIds.includes(ntId)) return;
@@ -151,7 +212,7 @@ function OtNtTypologyDrill({ onComplete }: { onComplete: () => void }) {
             OT ↔ NT Connections · Round {round}
           </h3>
           <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-            Pair each Old Testament promise or pattern with its New Testament fulfillment.
+            Pair each Old Testament promise or pattern from your completed sessions with its New Testament fulfillment.
           </p>
         </div>
         <span className="font-mono-meta text-xs text-[var(--sage-strong)] font-semibold">
@@ -259,7 +320,7 @@ function OtNtTypologyDrill({ onComplete }: { onComplete: () => void }) {
         >
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--sage-strong)]">
             <Sparkles className="h-4 w-4" />
-            All 4 connections paired (+40 XP)
+            All {pairs.length} connections paired (+40 XP)
           </span>
           <button
             id="otnt-next-round-btn"
@@ -269,7 +330,7 @@ function OtNtTypologyDrill({ onComplete }: { onComplete: () => void }) {
             style={{ backgroundColor: 'var(--sage)' }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Next Round
+            {pool.length > pairs.length ? 'Next Round' : 'Practice Again'}
           </button>
         </div>
       )}
@@ -280,22 +341,30 @@ function OtNtTypologyDrill({ onComplete }: { onComplete: () => void }) {
 /* =========================================================================
    DRILL 2: BIBLICAL CONCEPTS (HEBREW / GREEK THEOLOGICAL MEANING)
    ========================================================================= */
-function BiblicalConceptsDrill({ onComplete }: { onComplete: () => void }) {
+function BiblicalConceptsDrill({
+  pool,
+  onComplete,
+}: {
+  pool: BiblicalConceptEntry[];
+  onComplete: () => void;
+}) {
   const [round, setRound] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
   const [mismatchHint, setMismatchHint] = useState<string | null>(null);
   const [roundAwarded, setRoundAwarded] = useState(false);
 
+  const pairCount = Math.min(4, pool.length);
+
   const pairs = useMemo(() => {
-    return seededShuffle(BIBLICAL_CONCEPTS_BANK, round * 7 + 1).slice(0, 4);
-  }, [round]);
+    return seededShuffle(pool, round * 7 + 1).slice(0, pairCount);
+  }, [pairCount, pool, round]);
 
   const rightColumn = useMemo(() => {
     return seededShuffle(pairs, round * 19 + 5);
   }, [pairs, round]);
 
-  const allMatched = matchedIds.length === pairs.length;
+  const allMatched = matchedIds.length === pairs.length && pairs.length > 0;
 
   const handlePickMeaning = (id: string) => {
     if (!selectedId || matchedIds.includes(id)) return;
@@ -333,7 +402,7 @@ function BiblicalConceptsDrill({ onComplete }: { onComplete: () => void }) {
             Biblical Concepts · Round {round}
           </h3>
           <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-            Match each Hebrew or Greek biblical concept to its deeper theological meaning in Scripture.
+            Match each Hebrew or Greek concept from your completed sessions to its theological meaning.
           </p>
         </div>
         <span className="font-mono-meta text-xs font-semibold text-[var(--sage-strong)]">
@@ -432,7 +501,7 @@ function BiblicalConceptsDrill({ onComplete }: { onComplete: () => void }) {
         >
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--sage-strong)]">
             <Sparkles className="h-4 w-4" />
-            All 4 biblical concepts mastered (+40 XP)
+            All {pairs.length} biblical concepts mastered (+40 XP)
           </span>
           <button
             id="concepts-next-round-btn"
@@ -442,7 +511,7 @@ function BiblicalConceptsDrill({ onComplete }: { onComplete: () => void }) {
             style={{ backgroundColor: 'var(--sage)' }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Next Round
+            {pool.length > pairs.length ? 'Next Round' : 'Practice Again'}
           </button>
         </div>
       )}
@@ -451,16 +520,24 @@ function BiblicalConceptsDrill({ onComplete }: { onComplete: () => void }) {
 }
 
 /* =========================================================================
-   DRILL 3: BIG STORY TIMELINE SEQUENCER (ORDER 4 OF 16 BIBLICAL ERAS)
+   DRILL 3: BIG STORY TIMELINE SEQUENCER (COMPLETED BIBLICAL ERAS ONLY)
    ========================================================================= */
-function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
+function BigStorySequencerDrill({
+  pool,
+  onComplete,
+}: {
+  pool: BiblicalEra[];
+  onComplete: () => void;
+}) {
   const [round, setRound] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
 
+  const eraCount = Math.min(4, pool.length);
+
   const eraSubset: BiblicalEra[] = useMemo(() => {
-    return seededShuffle(BIBLICAL_ERAS, round * 13 + 5).slice(0, 4);
-  }, [round]);
+    return seededShuffle(pool, round * 13 + 5).slice(0, eraCount);
+  }, [eraCount, pool, round]);
 
   const correctOrder = useMemo(() => {
     return [...eraSubset].sort((a, b) => a.number - b.number);
@@ -500,7 +577,7 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
             Biblical Timeline · Round {round}
           </h3>
           <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-            Tap these 4 eras from earliest (1st) to latest (4th) in Scripture’s storyline.
+            Tap these {eraSubset.length} eras from your completed sessions in chronological order.
           </p>
         </div>
         <button
@@ -576,7 +653,7 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
             <button
               id="timeline-check-btn"
               type="button"
-              disabled={selectedOrder.length < 4}
+              disabled={selectedOrder.length < eraSubset.length}
               onClick={handleCheck}
               className="rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
               style={{ backgroundColor: 'var(--sage)' }}
@@ -596,7 +673,7 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
                 className="rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white dark:text-[#111214] cursor-pointer"
                 style={{ backgroundColor: 'var(--accent-strong)' }}
               >
-                Next 4 Eras →
+                {pool.length > eraSubset.length ? 'Next Round →' : 'Practice Again'}
               </button>
             </div>
             <ol className="space-y-1 text-xs text-[var(--ink-secondary)]">
@@ -617,7 +694,7 @@ function BigStorySequencerDrill({ onComplete }: { onComplete: () => void }) {
 }
 
 /* =========================================================================
-   DRILL 4: 66 BOOKS & HERMENEUTICS DETECTIVE
+   DRILL 4: STUDIED BOOKS & HERMENEUTICS DETECTIVE (COMPLETED SESSIONS ONLY)
    ========================================================================= */
 interface DetectiveQuestion {
   prompt: string;
@@ -627,64 +704,79 @@ interface DetectiveQuestion {
   explanation: string;
 }
 
-function buildDetectiveRound(round: number): DetectiveQuestion[] {
-  const genres: LiteraryGenre[] = [
-    'Narrative',
-    'Law',
-    'Poetry',
-    'Wisdom',
-    'Prophecy',
-    'Gospel',
-    'Epistle',
-    'Apocalyptic',
-  ];
+function buildDetectiveRound(
+  books: BibleBook[],
+  genres: LiteraryGenre[],
+  round: number
+): DetectiveQuestion[] {
+  const questions: DetectiveQuestion[] = [];
 
-  const pickedBooks = seededShuffle(BIBLE_BOOKS, round * 29 + 11).slice(0, 3);
-  const pickedGenre = seededShuffle(genres, round * 17 + 3)[0];
+  if (genres.length >= 2) {
+    const pickedGenre = seededShuffle(genres, round * 17 + 3)[0];
+    const genreDistractors = seededShuffle(
+      genres.filter((g) => g !== pickedGenre),
+      round * 23
+    ).slice(0, Math.min(3, genres.length - 1));
+    const genreOptions = seededShuffle([pickedGenre, ...genreDistractors], round * 47);
 
-  const bookQuestions: DetectiveQuestion[] = pickedBooks.map((book, idx) => {
-    const distractors = seededShuffle(
-      BIBLE_BOOKS.filter((b) => b.id !== book.id),
-      round * 31 + idx * 13
-    )
-      .slice(0, 3)
-      .map((b) => `${b.nameEs} (${b.nameEn})`);
-    const correctLabel = `${book.nameEs} (${book.nameEn})`;
-    const options = seededShuffle([correctLabel, ...distractors], round * 41 + idx * 7);
+    questions.push({
+      prompt: `Which literary genre calls for this reading approach? “${GENRE_ESSENTIALS[pickedGenre].coreRule}”`,
+      tag: 'Biblical Hermeneutics',
+      options: genreOptions,
+      correctIndex: genreOptions.indexOf(pickedGenre),
+      explanation: `Watch out: ${GENRE_ESSENTIALS[pickedGenre].keyPitfall}`,
+    });
+  }
 
-    return {
-      prompt: `Which Bible book matches this message? “${book.shortSummaryEn}”`,
-      tag: `${book.testament === 'OT' ? 'Old Testament' : 'New Testament'} · ${book.genre}`,
-      options,
-      correctIndex: options.indexOf(correctLabel),
-      explanation: `${book.nameEs} (${book.chapters} chapters · ${book.movement}) — ${book.authorTraditionEn}.`,
-    };
-  });
+  if (books.length >= 2) {
+    const pickedBooks = seededShuffle(books, round * 29 + 11).slice(
+      0,
+      Math.min(3, books.length)
+    );
 
-  const genreDistractors = seededShuffle(
-    genres.filter((g) => g !== pickedGenre),
-    round * 23
-  ).slice(0, 3);
-  const genreOptions = seededShuffle([pickedGenre, ...genreDistractors], round * 47);
+    for (let idx = 0; idx < pickedBooks.length; idx++) {
+      const book = pickedBooks[idx];
+      const distractors = seededShuffle(
+        books.filter((b) => b.id !== book.id),
+        round * 31 + idx * 13
+      )
+        .slice(0, Math.min(3, books.length - 1))
+        .map((b) => `${b.nameEs} (${b.nameEn})`);
+      const correctLabel = `${book.nameEs} (${book.nameEn})`;
+      const options = seededShuffle([correctLabel, ...distractors], round * 41 + idx * 7);
 
-  const genreQuestion: DetectiveQuestion = {
-    prompt: `Which literary genre calls for this reading approach? “${GENRE_ESSENTIALS[pickedGenre].coreRule}”`,
-    tag: 'Biblical Hermeneutics',
-    options: genreOptions,
-    correctIndex: genreOptions.indexOf(pickedGenre),
-    explanation: `Watch out: ${GENRE_ESSENTIALS[pickedGenre].keyPitfall}`,
-  };
+      questions.push({
+        prompt: `Which Bible book matches this message? “${book.shortSummaryEn}”`,
+        tag: `${book.testament === 'OT' ? 'Old Testament' : 'New Testament'} · ${book.genre}`,
+        options,
+        correctIndex: options.indexOf(correctLabel),
+        explanation: `${book.nameEs} (${book.chapters} chapters · ${book.movement}) — ${book.authorTraditionEn}.`,
+      });
+    }
+  }
 
-  return [genreQuestion, ...bookQuestions];
+  return questions;
 }
 
-function BookGenreDetectiveDrill({ onComplete }: { onComplete: () => void }) {
+function BookGenreDetectiveDrill({
+  books,
+  genres,
+  onComplete,
+}: {
+  books: BibleBook[];
+  genres: LiteraryGenre[];
+  onComplete: () => void;
+}) {
   const [round, setRound] = useState(1);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [awarded, setAwarded] = useState(false);
 
-  const questions = useMemo(() => buildDetectiveRound(round), [round]);
-  const allAnswered = Object.keys(answers).length === questions.length;
+  const questions = useMemo(
+    () => buildDetectiveRound(books, genres, round),
+    [books, genres, round]
+  );
+  const allAnswered =
+    questions.length > 0 && Object.keys(answers).length === questions.length;
   const score = questions.reduce(
     (acc, q, idx) => acc + (answers[idx] === q.correctIndex ? 1 : 0),
     0
@@ -710,10 +802,10 @@ function BookGenreDetectiveDrill({ onComplete }: { onComplete: () => void }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
-            66 Books &amp; Genres · Round {round}
+            Books &amp; Genres · Round {round}
           </h3>
           <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-            Identify books, themes, and hermeneutical reading strategies across the canon.
+            Recall books and reading strategies from your completed sessions.
           </p>
         </div>
         {allAnswered && (
