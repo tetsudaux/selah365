@@ -1,23 +1,29 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Search, Video } from 'lucide-react';
+import { Search, Video } from 'lucide-react';
 import type { VideoCategory } from '../types';
-import { getUnlockedVideos } from '../lib/completedScope';
+import { getScopedVideosWithSessionMeta } from '../lib/completedScope';
 import { useApp } from '../context/useApp';
 import { BibleProjectCard } from '../components/BibleProjectCard';
 
 type CategoryFilter = 'ALL' | VideoCategory;
 type WatchFilter = 'all' | 'unwatched' | 'watched' | 'verified';
 
-export function LibraryView({ embedded = false }: { embedded?: boolean }) {
+export function LibraryView({
+  embedded = false,
+  selectedSession = null,
+}: {
+  embedded?: boolean;
+  selectedSession?: number | null;
+}) {
   const { state, completedScope, jumpToSession } = useApp();
   const [category, setCategory] = useState<CategoryFilter>('ALL');
   const [watchFilter, setWatchFilter] = useState<WatchFilter>('all');
   const [query, setQuery] = useState('');
 
-  // Strictly ONLY BibleProject videos belonging to fully completed sessions
-  const unlockedVideos = useMemo(
-    () => getUnlockedVideos(completedScope),
-    [completedScope]
+  // Strictly ONLY BibleProject videos belonging to completed sessions (optionally narrowed to selectedSession)
+  const scopedItems = useMemo(
+    () => getScopedVideosWithSessionMeta(completedScope, selectedSession),
+    [completedScope, selectedSession]
   );
 
   const categoryCounts = useMemo(() => {
@@ -26,25 +32,26 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
       HOW_TO_READ: 0,
       THEME_WORD_STUDY: 0,
     };
-    for (const v of unlockedVideos) {
-      counts[v.category] += 1;
+    for (const item of scopedItems) {
+      counts[item.video.category] += 1;
     }
     return counts;
-  }, [unlockedVideos]);
+  }, [scopedItems]);
 
   const effectiveCategory: CategoryFilter =
     category === 'ALL' || categoryCounts[category] > 0 ? category : 'ALL';
 
-  const totalCount = unlockedVideos.length;
+  const totalCount = scopedItems.length;
   const watchedCount = useMemo(
     () =>
-      unlockedVideos.filter((v) => state.watchedVideoIds.includes(v.id)).length,
-    [state.watchedVideoIds, unlockedVideos]
+      scopedItems.filter((item) => state.watchedVideoIds.includes(item.video.id)).length,
+    [scopedItems, state.watchedVideoIds]
   );
 
-  const filteredVideos = useMemo(() => {
+  const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return unlockedVideos.filter((v) => {
+    return scopedItems.filter((item) => {
+      const v = item.video;
       if (effectiveCategory !== 'ALL' && v.category !== effectiveCategory) {
         return false;
       }
@@ -57,7 +64,7 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
       if (watchFilter === 'verified' && !isVerified) return false;
 
       if (q) {
-        const hay = `${v.title} ${v.description} ${v.genre ?? ''} ${v.themeTag ?? ''} ${v.bookId ?? ''}`.toLowerCase();
+        const hay = `${v.title} ${v.description} ${v.genre ?? ''} ${v.themeTag ?? ''} ${v.bookId ?? ''} ${item.badgeLabel}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
@@ -66,9 +73,9 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
   }, [
     effectiveCategory,
     query,
+    scopedItems,
     state.customVideoIds,
     state.watchedVideoIds,
-    unlockedVideos,
     watchFilter,
   ]);
 
@@ -148,7 +155,11 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search videos from completed sessions..."
+            placeholder={
+              selectedSession !== null
+                ? `Search Session ${selectedSession} videos...`
+                : 'Search completed videos or session (e.g. S1, Genesis)...'
+            }
             className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
           />
         </div>
@@ -160,19 +171,19 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
           onChange={(e) => setWatchFilter(e.target.value as WatchFilter)}
           className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)]"
         >
-          <option value="all">All ({filteredVideos.length})</option>
+          <option value="all">All ({filteredItems.length})</option>
           <option value="verified">Ready to play</option>
           <option value="unwatched">Unwatched</option>
           <option value="watched">Watched</option>
         </select>
       </div>
 
-      {filteredVideos.length === 0 ? (
+      {filteredItems.length === 0 ? (
         <div className="editorial-card p-8 text-center space-y-2">
           <Video className="h-6 w-6 mx-auto text-[var(--ink-muted)]" />
           <p className="text-sm text-[var(--ink-secondary)]">
             {totalCount === 0
-              ? 'No videos unlocked yet from completed sessions.'
+              ? 'No videos unlocked yet for this session.'
               : 'No matching videos.'}
           </p>
           {totalCount > 0 && (
@@ -191,23 +202,13 @@ export function LibraryView({ embedded = false }: { embedded?: boolean }) {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredVideos.map((video) => (
-            <div key={video.id} className="space-y-1">
-              <BibleProjectCard video={video} />
-              {video.recommendedSession !== undefined &&
-                completedScope.completedSessionNumbers.has(video.recommendedSession) && (
-                  <div className="flex justify-end px-1">
-                    <button
-                      type="button"
-                      onClick={() => jumpToSession(video.recommendedSession!)}
-                      className="inline-flex items-center gap-1 font-mono-meta text-[11px] text-[var(--ink-muted)] hover:text-[var(--accent-strong)] cursor-pointer"
-                    >
-                      Session {video.recommendedSession}
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-            </div>
+          {filteredItems.map((item) => (
+            <BibleProjectCard
+              key={item.video.id}
+              video={item.video}
+              sessionBadge={item.badgeLabel}
+              onSessionClick={() => jumpToSession(item.originSession)}
+            />
           ))}
         </div>
       )}

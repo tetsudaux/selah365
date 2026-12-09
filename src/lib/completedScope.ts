@@ -19,7 +19,12 @@ import {
 } from '../data/biblicalStudyBank';
 import { BIBLE_BOOKS } from '../data/books';
 import { BIBLICAL_ERAS } from '../data/eras';
-import { SCHEDULE_260, getSessionsForWeek } from '../data/scheduleEngine';
+import {
+  SCHEDULE_260,
+  getFirstSessionForBook,
+  getSessionByNumber,
+  getSessionsForWeek,
+} from '../data/scheduleEngine';
 import { getStudyGuideForSession } from '../data/studyGuides';
 
 export interface CompletedStudyScope {
@@ -55,9 +60,80 @@ export interface UnlockedDrillsData {
   canPlayBooksGenres: boolean;
 }
 
+export interface ScopedVideoItem {
+  video: BibleProjectVideo;
+  /** Canonical session where this video first appears */
+  originSession: number;
+  /** Clean badge shown on the video card (e.g. "S1" or "S1 · in S3") */
+  badgeLabel: string;
+  /** True when the video is directly introduced in the selected session (or in All mode) */
+  isDirect: boolean;
+}
+
+const FIRST_SESSION_FOR_GENRE: Record<LiteraryGenre, number> = (() => {
+  const map = {} as Record<LiteraryGenre, number>;
+  for (const session of SCHEDULE_260) {
+    for (const genre of session.newGenres) {
+      if (map[genre] === undefined) {
+        map[genre] = session.sessionNumber;
+      }
+    }
+  }
+  return map;
+})();
+
+const ERA_SESSION_RANGE_MAP: Record<string, { start: number; end: number }> = (() => {
+  const map: Record<string, { start: number; end: number }> = {};
+  for (const session of SCHEDULE_260) {
+    const existing = map[session.eraId];
+    if (!existing) {
+      map[session.eraId] = { start: session.sessionNumber, end: session.sessionNumber };
+    } else {
+      existing.end = session.sessionNumber;
+    }
+  }
+  return map;
+})();
+
+/**
+ * Returns a concise session span string for any Biblical Era (e.g. "S1–S4").
+ */
+export function getEraSessionRange(eraId: string): string {
+  const range = ERA_SESSION_RANGE_MAP[eraId];
+  if (!range) return 'S1';
+  return range.start === range.end ? `S${range.start}` : `S${range.start}–S${range.end}`;
+}
+
+/**
+ * Returns the canonical session number (1..260) where a StudyCard originates.
+ */
+export function getCardOriginSession(card: StudyCard): number | null {
+  if (card.sessionNumber !== undefined) return card.sessionNumber;
+  if (card.unlockBookId) return getFirstSessionForBook(card.unlockBookId);
+  if (card.unlockGenre) return FIRST_SESSION_FOR_GENRE[card.unlockGenre] ?? 1;
+  if (card.unlockEraId) return ERA_SESSION_RANGE_MAP[card.unlockEraId]?.start ?? 1;
+  return null;
+}
+
+/**
+ * Formats a concise session badge for any StudyCard, distinguishing cards directly
+ * introduced in the selected session from recurring Book/Genre/Era cards.
+ */
+export function getCardSessionBadge(
+  card: StudyCard,
+  selectedSession: number | null
+): string | null {
+  const origin = getCardOriginSession(card);
+  if (origin === null) return null;
+  if (selectedSession !== null && origin !== selectedSession) {
+    return `S${origin} · in S${selectedSession}`;
+  }
+  return `S${origin}`;
+}
+
 /**
  * Single Source of Truth for completed-session gating across Review:
- * Cards, Drills, Weekly Consolidation, and Videos strictly reflect
+ * Cards, Games/Drills, Weekly Consolidation, and Videos strictly reflect
  * sessions that have been fully completed (completed === true).
  */
 export function computeCompletedStudyScope(
@@ -149,7 +225,27 @@ export function computeCompletedStudyScope(
 }
 
 /**
- * Returns true strictly if a study card belongs to at least one fully completed session.
+ * Narrows a full completed scope down to a single completed session (Quizlet Study Set filter),
+ * or returns the full completed scope when selectedSessionNumber is null.
+ */
+export function computeSessionScopedStudy(
+  sessions: Record<number, SessionUserProgress>,
+  fullScope: CompletedStudyScope,
+  selectedSessionNumber: number | null
+): CompletedStudyScope {
+  if (
+    selectedSessionNumber === null ||
+    !fullScope.completedSessionNumbers.has(selectedSessionNumber)
+  ) {
+    return fullScope;
+  }
+  return computeCompletedStudyScope({
+    [selectedSessionNumber]: sessions[selectedSessionNumber],
+  });
+}
+
+/**
+ * Returns true strictly if a study card belongs to at least one fully completed session in scope.
  */
 export function isCardUnlockedByCompletedSessions(
   card: StudyCard,
@@ -179,7 +275,7 @@ export function isCardUnlockedByCompletedSessions(
 }
 
 /**
- * Computes strictly completed-session data pools for all interactive Review drills.
+ * Computes strictly completed-session data pools for interactive Review games/drills.
  */
 export function getUnlockedDrillsData(scope: CompletedStudyScope): UnlockedDrillsData {
   if (scope.completedCount === 0) {
@@ -225,4 +321,82 @@ export function getUnlockedDrillsData(scope: CompletedStudyScope): UnlockedDrill
 export function getUnlockedVideos(scope: CompletedStudyScope): BibleProjectVideo[] {
   if (scope.completedCount === 0) return [];
   return ALL_BIBLE_PROJECT_VIDEOS.filter((v) => scope.completedVideoIds.has(v.id));
+}
+
+/**
+ * Returns completed-session videos enriched with explicit session badges (e.g. "S1", "S4", "S1 · in S3").
+ * In single-session mode, surfaces videos directly introduced in that session first,
+ * followed by book overviews for the books read in that session.
+ */
+export function getScopedVideosWithSessionMeta(
+  fullScope: CompletedStudyScope,
+  selectedSessionNumber: number | null
+): ScopedVideoItem[] {
+  if (fullScope.completedCount === 0) return [];
+
+  if (
+    selectedSessionNumber === null ||
+    !fullScope.completedSessionNumbers.has(selectedSessionNumber)
+  ) {
+    return ALL_BIBLE_PROJECT_VIDEOS.filter((v) =>
+      fullScope.completedVideoIds.has(v.id)
+    )
+      .map((video) => {
+        const originSession =
+          video.recommendedSession ??
+          (video.bookId ? getFirstSessionForBook(video.bookId) : 1);
+        return {
+          video,
+          originSession,
+          badgeLabel: `S${originSession}`,
+          isDirect: true,
+        };
+      })
+      .sort((a, b) => a.originSession - b.originSession);
+  }
+
+  const session = getSessionByNumber(selectedSessionNumber);
+  const guide = getStudyGuideForSession(session);
+  const directVideoIds = new Set<string>(
+    getVideosForSession(session, guide.suggestedThemeVideoId).map((v) => v.id)
+  );
+  const sessionBookIds = new Set<string>(session.allChapters.map((c) => c.bookId));
+
+  const directItems: ScopedVideoItem[] = [];
+  const contextualBookItems: ScopedVideoItem[] = [];
+
+  for (const video of ALL_BIBLE_PROJECT_VIDEOS) {
+    if (!fullScope.completedVideoIds.has(video.id)) continue;
+
+    const originSession =
+      video.recommendedSession ??
+      (video.bookId ? getFirstSessionForBook(video.bookId) : selectedSessionNumber);
+
+    const isDirect =
+      video.recommendedSession === selectedSessionNumber ||
+      directVideoIds.has(video.id);
+
+    if (isDirect) {
+      directItems.push({
+        video,
+        originSession,
+        badgeLabel: `S${selectedSessionNumber}`,
+        isDirect: true,
+      });
+    } else if (
+      video.category === 'BOOK_OVERVIEW' &&
+      video.bookId &&
+      video.id === `book-${video.bookId}` &&
+      sessionBookIds.has(video.bookId)
+    ) {
+      contextualBookItems.push({
+        video,
+        originSession,
+        badgeLabel: `S${originSession} · in S${selectedSessionNumber}`,
+        isDirect: false,
+      });
+    }
+  }
+
+  return [...directItems, ...contextualBookItems];
 }

@@ -11,6 +11,7 @@ import {
   Library,
   Lock,
   Sparkles,
+  Trophy,
 } from 'lucide-react';
 import type { ReviewTab } from '../types';
 import {
@@ -19,6 +20,17 @@ import {
   getSessionsForWeek,
 } from '../data/scheduleEngine';
 import { getWeeklyReviewData } from '../data/weeklyReviews';
+import {
+  computeSessionScopedStudy,
+  getScopedVideosWithSessionMeta,
+  getUnlockedDrillsData,
+  isCardUnlockedByCompletedSessions,
+} from '../lib/completedScope';
+import {
+  buildSprintQuestionsForScope,
+  getAvailableMatchTopics,
+} from '../lib/reviewGames';
+import { computeDeckStats } from '../lib/spacedRepetition';
 import { useApp } from '../context/useApp';
 import { StudyFlashcardsPanel } from '../components/StudyFlashcardsPanel';
 import { InteractiveDrillsPanel } from '../components/InteractiveDrillsPanel';
@@ -30,7 +42,7 @@ export function ReviewView() {
     reviewTab,
     setReviewTab,
     completedScope,
-    deckStats,
+    unlockedStudyCards,
     nextUncompletedSessionNumber,
     unlockedReviewWeeks,
     uncompletedReviewWeeks,
@@ -39,17 +51,70 @@ export function ReviewView() {
     gamification,
   } = useApp();
 
-  const defaultWeek =
-    uncompletedReviewWeeks.length > 0
-      ? uncompletedReviewWeeks[0]
-      : unlockedReviewWeeks.length > 0
-      ? unlockedReviewWeeks[unlockedReviewWeeks.length - 1]
+  // Quizlet-style Completed-Session Study Set filter (null = All Completed)
+  const [selectedSessionRaw, setSelectedSessionRaw] = useState<number | null>(null);
+  const selectedSession =
+    selectedSessionRaw !== null &&
+    completedScope.completedSessionNumbers.has(selectedSessionRaw)
+      ? selectedSessionRaw
       : null;
+
+  const activeScope = useMemo(
+    () =>
+      computeSessionScopedStudy(state.sessions, completedScope, selectedSession),
+    [completedScope, selectedSession, state.sessions]
+  );
+
+  // Live counts for the active session scope (powers Study Set summary & Cards badge)
+  const scopedCards = useMemo(
+    () =>
+      unlockedStudyCards.filter((card) =>
+        isCardUnlockedByCompletedSessions(card, activeScope)
+      ),
+    [activeScope, unlockedStudyCards]
+  );
+
+  const scopedDeckStats = useMemo(
+    () => computeDeckStats(scopedCards, state.cardMastery),
+    [scopedCards, state.cardMastery]
+  );
+
+  const scopedVideosCount = useMemo(
+    () => getScopedVideosWithSessionMeta(completedScope, selectedSession).length,
+    [completedScope, selectedSession]
+  );
+
+  const scopedGamesCount = useMemo(() => {
+    let count = 0;
+    if (getAvailableMatchTopics(activeScope).length > 0) count += 1;
+    if (buildSprintQuestionsForScope(activeScope, completedScope, 1).length > 0)
+      count += 1;
+    if (getUnlockedDrillsData(activeScope).canPlayTimeline) count += 1;
+    return count;
+  }, [activeScope, completedScope]);
+
+  const selectedSessionPlan = useMemo(
+    () => (selectedSession !== null ? getSessionByNumber(selectedSession) : null),
+    [selectedSession]
+  );
+
+  // Weekly Consolidation selection (auto-syncs to selectedSession's week if completed)
+  const defaultWeek = useMemo(() => {
+    if (selectedSessionPlan && unlockedReviewWeeks.includes(selectedSessionPlan.weekNumber)) {
+      return selectedSessionPlan.weekNumber;
+    }
+    if (uncompletedReviewWeeks.length > 0) return uncompletedReviewWeeks[0];
+    if (unlockedReviewWeeks.length > 0) {
+      return unlockedReviewWeeks[unlockedReviewWeeks.length - 1];
+    }
+    return null;
+  }, [selectedSessionPlan, uncompletedReviewWeeks, unlockedReviewWeeks]);
 
   const [manualWeek, setManualWeek] = useState<number | null>(null);
   const [draftAnswersByWeek, setDraftAnswersByWeek] = useState<
     Record<number, Record<string, number>>
   >({});
+  const [weeklyStepByWeek, setWeeklyStepByWeek] = useState<Record<number, number>>({});
   const [badgesOpen, setBadgesOpen] = useState(false);
 
   const selectedWeek =
@@ -66,7 +131,6 @@ export function ReviewView() {
     [selectedWeek]
   );
 
-  // When no full week is complete yet, show quiet progress of the active week in progress
   const nextSessionWeek = useMemo(
     () => getSessionByNumber(nextUncompletedSessionNumber).weekNumber,
     [nextUncompletedSessionNumber]
@@ -120,6 +184,11 @@ export function ReviewView() {
       )
     : 0;
 
+  const activeWeeklyStep =
+    selectedWeek !== null && reviewData
+      ? Math.min(weeklyStepByWeek[selectedWeek] ?? 0, reviewData.questions.length - 1)
+      : 0;
+
   const weekJournals = weekSessions
     .map((s) => ({
       session: s,
@@ -136,12 +205,12 @@ export function ReviewView() {
     {
       id: 'cards',
       label: 'Cards',
-      badge: deckStats.dueToday > 0 ? `${deckStats.dueToday}` : undefined,
+      badge: scopedDeckStats.dueToday > 0 ? `${scopedDeckStats.dueToday}` : undefined,
       icon: Layers,
     },
     {
       id: 'drills',
-      label: 'Drills',
+      label: 'Play',
       icon: Gamepad2,
     },
     {
@@ -156,6 +225,7 @@ export function ReviewView() {
     {
       id: 'library',
       label: 'Videos',
+      badge: scopedVideosCount > 0 ? `${scopedVideosCount}` : undefined,
       icon: Library,
     },
   ];
@@ -182,7 +252,7 @@ export function ReviewView() {
               Complete your first session to unlock Review
             </h2>
             <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
-              Study cards, interactive drills, weekly quizzes, and BibleProject videos appear here strictly for sessions you’ve completed.
+              Flashcards, Match games, weekly challenges, and BibleProject videos appear here strictly for sessions you’ve completed.
             </p>
           </div>
           <div className="pt-1">
@@ -202,13 +272,14 @@ export function ReviewView() {
     );
   }
 
-  // Visible completed week pills (up to last 6 completed weeks for minimalist cleanliness)
+  const visibleSessionPills = completedScope.completedSessions.slice(-6);
   const visibleWeekPills = unlockedReviewWeeks.slice(-6);
+  const currentWeeklyQuestion = reviewData ? reviewData.questions[activeWeeklyStep] : null;
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-5 animate-fade-in">
       {/* Minimal Header */}
-      <header className="space-y-4">
+      <header className="space-y-3.5">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div className="flex items-baseline gap-2.5">
             <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
@@ -315,15 +386,124 @@ export function ReviewView() {
             );
           })}
         </div>
+
+        {/* Quizlet-Style Completed-Session Study Set Strip (Cards · Play · Videos) */}
+        {reviewTab !== 'weekly' && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Filter Review by completed session"
+              >
+                <button
+                  id="review-session-pill-all"
+                  type="button"
+                  onClick={() => setSelectedSessionRaw(null)}
+                  className={`rounded-full border px-2.5 py-1 font-mono-meta text-[11px] font-medium transition-colors cursor-pointer ${
+                    selectedSession === null
+                      ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)] font-semibold'
+                      : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  All ({completedScope.completedCount})
+                </button>
+
+                {visibleSessionPills.map((sNum) => {
+                  const isActive = selectedSession === sNum;
+                  return (
+                    <button
+                      key={sNum}
+                      id={`review-session-pill-${sNum}`}
+                      type="button"
+                      onClick={() => setSelectedSessionRaw(sNum)}
+                      className={`rounded-full border px-2.5 py-1 font-mono-meta text-[11px] font-medium transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent)] font-semibold'
+                          : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      S{sNum}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {completedScope.completedCount > 6 && (
+                <select
+                  id="review-session-select"
+                  aria-label="Select any completed session"
+                  value={selectedSession ?? ''}
+                  onChange={(e) =>
+                    setSelectedSessionRaw(e.target.value ? Number(e.target.value) : null)
+                  }
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-mono-meta text-[11px] text-[var(--ink)]"
+                >
+                  <option value="">All completed ({completedScope.completedCount})</option>
+                  {completedScope.completedSessions.map((sNum) => (
+                    <option key={sNum} value={sNum}>
+                      S{sNum} · {formatSessionSummaryEs(getSessionByNumber(sNum))}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* Quiet 1-Line Study Set Summary when a single Session is selected */}
+            {selectedSessionPlan && (
+              <div
+                id="review-session-summary-bar"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs animate-fade-in"
+              >
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="font-mono-meta font-semibold text-[var(--accent-strong)]">
+                    Session {selectedSessionPlan.sessionNumber}
+                  </span>
+                  <span className="text-[var(--ink-secondary)] truncate">
+                    {formatSessionSummaryEs(selectedSessionPlan)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5 font-mono-meta text-[11px] text-[var(--ink-muted)] shrink-0">
+                  <span>{scopedCards.length} cards</span>
+                  <span>·</span>
+                  <span>{scopedGamesCount} games</span>
+                  <span>·</span>
+                  <span>{scopedVideosCount} videos</span>
+                  <button
+                    type="button"
+                    onClick={() => jumpToSession(selectedSessionPlan.sessionNumber)}
+                    className="inline-flex items-center gap-0.5 text-[var(--accent-strong)] hover:underline cursor-pointer ml-1"
+                  >
+                    Open
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
-      {/* TAB 1: SPACED-REPETITION STUDY CARDS (COMPLETED SESSIONS ONLY) */}
-      {reviewTab === 'cards' && <StudyFlashcardsPanel />}
+      {/* TAB 1: QUIZLET-STYLE 3D FLIP STUDY CARDS */}
+      {reviewTab === 'cards' && (
+        <StudyFlashcardsPanel
+          key={`cards-${selectedSession ?? 'all'}`}
+          activeScope={activeScope}
+          selectedSession={selectedSession}
+          onLaunchMatch={() => setReviewTab('drills')}
+        />
+      )}
 
-      {/* TAB 2: INTERACTIVE LEARNING DRILLS (COMPLETED SESSIONS ONLY) */}
-      {reviewTab === 'drills' && <InteractiveDrillsPanel />}
+      {/* TAB 2: PLAY — MATCH BOARD, QUICK SPRINT & TIMELINE QUEST */}
+      {reviewTab === 'drills' && (
+        <InteractiveDrillsPanel
+          activeScope={activeScope}
+          fullCompletedScope={completedScope}
+          selectedSession={selectedSession}
+        />
+      )}
 
-      {/* TAB 3: WEEKLY CONSOLIDATION QUIZZES (COMPLETED WEEKS ONLY) */}
+      {/* TAB 3: WEEKLY STORY REPLAY & INTERACTIVE CHALLENGE (COMPLETED WEEKS ONLY) */}
       {reviewTab === 'weekly' && (
         <div className="space-y-5 animate-fade-in">
           {unlockedReviewWeeks.length === 0 || selectedWeek === null || !reviewData ? (
@@ -337,7 +517,7 @@ export function ReviewView() {
                   No completed weeks yet
                 </h2>
                 <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
-                  Weekly consolidation appears here once all 5 sessions of a week are complete.
+                  Weekly challenges unlock here once all 5 sessions of a week are complete.
                 </p>
                 <p className="font-mono-meta text-xs text-[var(--ink-muted)] pt-1">
                   Week {nextSessionWeek} · {nextWeekCompletedCount}/5 sessions completed
@@ -358,7 +538,7 @@ export function ReviewView() {
             </section>
           ) : (
             <div className="space-y-5">
-              {/* Completed Weeks Selector ONLY (zero uncompleted weeks listed) */}
+              {/* Completed Weeks Selector ONLY */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {visibleWeekPills.map((wk) => {
@@ -422,11 +602,17 @@ export function ReviewView() {
 
               <section className="editorial-card p-6 space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)]">
-                    {reviewData.title}
-                  </h2>
+                  <div>
+                    <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)]">
+                      {reviewData.title}
+                    </h2>
+                    <p className="font-mono-meta text-[11px] text-[var(--ink-muted)] mt-0.5">
+                      Sessions S{(selectedWeek - 1) * 5 + 1}–S{selectedWeek * 5}
+                    </p>
+                  </div>
                   {savedReview?.completed && (
-                    <span className="font-mono-meta text-xs font-semibold text-[var(--sage-strong)]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] px-2.5 py-0.5 font-mono-meta text-xs font-semibold text-[var(--sage-strong)]">
+                      <Trophy className="h-3 w-3" />
                       {savedReview.score}/{reviewData.questions.length}
                     </span>
                   )}
@@ -457,36 +643,90 @@ export function ReviewView() {
                 </div>
               </section>
 
-              <section className="editorial-card p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
-                    Biblical Recall Quiz
-                  </h2>
-                  {allAnswered && (
-                    <span
-                      id="weekly-quiz-score-badge"
-                      className="font-mono-meta text-xs font-semibold text-[var(--sage-strong)]"
-                    >
-                      {currentScore} / {reviewData.questions.length}
-                    </span>
-                  )}
-                </div>
+              {/* Playful 1-Card-at-a-Time Weekly Story Challenge */}
+              {currentWeeklyQuestion && (
+                <section className="editorial-card p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
+                      Weekly Story Challenge
+                    </h2>
 
-                <div className="space-y-5">
-                  {reviewData.questions.map((q, qIndex) => {
+                    {/* Interactive Step Dots */}
+                    <div className="flex items-center gap-1.5">
+                      {reviewData.questions.map((q, idx) => {
+                        const ans = answers[q.id];
+                        const isCur = idx === activeWeeklyStep;
+                        const answered = ans !== undefined;
+                        const right = answered && ans === q.correctIndex;
+                        return (
+                          <button
+                            key={q.id}
+                            id={`weekly-step-dot-${idx}`}
+                            type="button"
+                            onClick={() =>
+                              setWeeklyStepByWeek((prev) => ({
+                                ...prev,
+                                [selectedWeek]: idx,
+                              }))
+                            }
+                            className="h-7 w-7 rounded-full border font-mono-meta text-xs font-semibold transition-all cursor-pointer"
+                            style={{
+                              backgroundColor: right
+                                ? 'var(--sage-soft)'
+                                : answered
+                                ? 'var(--accent-soft)'
+                                : isCur
+                                ? 'var(--ink)'
+                                : 'var(--bg)',
+                              borderColor: right
+                                ? 'var(--sage)'
+                                : answered
+                                ? 'var(--accent)'
+                                : isCur
+                                ? 'var(--ink)'
+                                : 'var(--border)',
+                              color: right
+                                ? 'var(--sage-strong)'
+                                : answered
+                                ? 'var(--accent-strong)'
+                                : isCur
+                                ? 'var(--bg)'
+                                : 'var(--ink-muted)',
+                            }}
+                            aria-label={`Question ${idx + 1}`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {allAnswered && (
+                    <div
+                      id="weekly-quiz-score-badge"
+                      className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-[var(--sage-strong)] animate-fade-in"
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        <Trophy className="h-4 w-4" />
+                        Week {selectedWeek} Consolidated!
+                      </span>
+                      <span className="font-mono-meta font-semibold">
+                        {currentScore} / {reviewData.questions.length}
+                      </span>
+                    </div>
+                  )}
+
+                  {(() => {
+                    const q = currentWeeklyQuestion;
                     const chosen = answers[q.id];
                     const isAnswered = chosen !== undefined;
                     const isRight = chosen === q.correctIndex;
+                    const hasNext = activeWeeklyStep < reviewData.questions.length - 1;
 
                     return (
-                      <div
-                        key={q.id}
-                        className="space-y-2.5 pt-4 first:pt-0 border-t first:border-t-0 border-[var(--border)]"
-                      >
-                        <p className="text-sm sm:text-[15px] font-medium text-[var(--ink)] prose-editorial">
-                          <span className="font-mono-meta text-xs text-[var(--accent-strong)] mr-2">
-                            Q{qIndex + 1}.
-                          </span>
+                      <div key={q.id} className="space-y-3.5 animate-fade-in">
+                        <p className="font-serif-editorial text-lg sm:text-xl font-medium text-[var(--ink)] leading-snug prose-editorial">
                           {q.question}
                         </p>
 
@@ -509,16 +749,16 @@ export function ReviewView() {
                             return (
                               <button
                                 key={optIdx}
-                                id={`weekly-q-${qIndex}-opt-${optIdx}`}
+                                id={`weekly-q-${activeWeeklyStep}-opt-${optIdx}`}
                                 type="button"
                                 onClick={() => handleSelectOption(q.id, optIdx)}
-                                className="w-full text-left rounded-xl border px-3.5 py-2.5 text-sm transition-colors flex items-start gap-3 cursor-pointer hover:border-[var(--border-strong)]"
+                                className="w-full text-left rounded-xl border px-3.5 py-3 text-sm transition-colors flex items-start gap-3 cursor-pointer hover:border-[var(--border-strong)]"
                                 style={{ borderColor, backgroundColor }}
                               >
-                                <span className="font-mono-meta text-xs font-semibold text-[var(--ink-muted)] mt-0.5">
-                                  {String.fromCharCode(65 + optIdx)}.
+                                <span className="shrink-0 h-5 w-5 rounded-md border border-[var(--border)] bg-[var(--surface)] flex items-center justify-center font-mono-meta text-[10px] font-semibold text-[var(--ink-muted)] mt-0.5">
+                                  {String.fromCharCode(65 + optIdx)}
                                 </span>
-                                <span className="flex-1 text-[var(--ink)]">{opt}</span>
+                                <span className="flex-1 text-[var(--ink)] leading-snug">{opt}</span>
                                 {isAnswered && isCorrectOpt && (
                                   <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[var(--sage)]" />
                                 )}
@@ -528,18 +768,37 @@ export function ReviewView() {
                         </div>
 
                         {isAnswered && (
-                          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] prose-editorial animate-fade-in">
-                            <strong className="text-[var(--ink)]">
-                              {isRight ? 'Correct — ' : 'Key insight — '}
-                            </strong>
-                            {q.explanation}
-                          </p>
+                          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+                            <p className="text-xs sm:text-sm text-[var(--ink-secondary)] prose-editorial">
+                              <strong className="text-[var(--ink)]">
+                                {isRight ? 'Spot on — ' : 'Key insight — '}
+                              </strong>
+                              {q.explanation}
+                            </p>
+                            {hasNext && (
+                              <button
+                                id="weekly-next-question-btn"
+                                type="button"
+                                onClick={() =>
+                                  setWeeklyStepByWeek((prev) => ({
+                                    ...prev,
+                                    [selectedWeek]: activeWeeklyStep + 1,
+                                  }))
+                                }
+                                className="shrink-0 inline-flex items-center justify-center gap-1 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                                style={{ backgroundColor: 'var(--sage)' }}
+                              >
+                                Next
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     );
-                  })}
-                </div>
-              </section>
+                  })()}
+                </section>
+              )}
 
               {weekJournals.length > 0 && (
                 <section className="editorial-card p-6 space-y-3">
@@ -581,8 +840,10 @@ export function ReviewView() {
         </div>
       )}
 
-      {/* TAB 4: BIBLEPROJECT VIDEO LIBRARY (COMPLETED SESSIONS ONLY) */}
-      {reviewTab === 'library' && <LibraryView embedded />}
+      {/* TAB 4: BIBLEPROJECT VIDEO LIBRARY (COMPLETED SESSIONS + SESSION FILTER) */}
+      {reviewTab === 'library' && (
+        <LibraryView embedded selectedSession={selectedSession} />
+      )}
     </div>
   );
 }

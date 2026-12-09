@@ -25,9 +25,16 @@ const CATEGORY_LABELS: Record<BibleProjectVideo['category'], string> = {
 interface BibleProjectCardProps {
   video: BibleProjectVideo;
   compact?: boolean;
+  sessionBadge?: string;
+  onSessionClick?: () => void;
 }
 
-export function BibleProjectCard({ video, compact = false }: BibleProjectCardProps) {
+export function BibleProjectCard({
+  video,
+  compact = false,
+  sessionBadge,
+  onSessionClick,
+}: BibleProjectCardProps) {
   const { state, toggleVideoWatched, setCustomVideoId } = useApp();
   const [showEmbed, setShowEmbed] = useState(false);
   const [editingUrl, setEditingUrl] = useState(false);
@@ -57,6 +64,21 @@ export function BibleProjectCard({ video, compact = false }: BibleProjectCardPro
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              {sessionBadge &&
+                (onSessionClick ? (
+                  <button
+                    type="button"
+                    onClick={onSessionClick}
+                    className="inline-flex items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] hover:border-[var(--accent-border)] px-2 py-0.5 font-mono-meta text-[11px] font-semibold text-[var(--ink)] transition-colors cursor-pointer"
+                    title="Open this session"
+                  >
+                    {sessionBadge}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono-meta text-[11px] font-semibold text-[var(--ink)]">
+                    {sessionBadge}
+                  </span>
+                ))}
               <span
                 className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-mono-meta font-medium border"
                 style={{
