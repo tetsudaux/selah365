@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Eye,
   Feather,
-  Layers,
   Plus,
   RotateCcw,
   Sparkles,
@@ -103,126 +102,17 @@ export function StudyFlashcardsPanel() {
   };
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      {/* Leitner 4-Box Mastery Overview */}
-      <div className="editorial-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Layers className="h-4.5 w-4.5 text-[var(--accent)]" />
-              <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
-                Spaced-Repetition Study Deck
-              </h2>
-            </div>
-            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-              Leitner 4-Box active recall for Spanish RVR60 vocabulary, Big Story anchors, and Literary Genres.
-            </p>
-          </div>
-
-          <button
-            id="open-custom-card-btn"
-            type="button"
-            onClick={() => setComposerOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
-          >
-            {composerOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-            {composerOpen ? 'Close' : 'Add Study Card'}
-          </button>
-        </div>
-
-        {/* 4 Leitner Box Progress Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {([1, 2, 3, 4] as const).map((box) => (
-            <div
-              key={box}
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
-            >
-              <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                {BOX_LABELS[box]}
-              </div>
-              <div className="mt-1 flex items-baseline justify-between">
-                <span
-                  className="font-mono-meta text-lg font-semibold"
-                  style={{
-                    color: box === 4 ? 'var(--sage-strong)' : 'var(--ink)',
-                  }}
-                >
-                  {deckStats.boxCounts[box]}
-                </span>
-                <span className="font-mono-meta text-[10px] text-[var(--ink-muted)]">
-                  {box === 1 ? 'Daily' : box === 2 ? '2d' : box === 3 ? '6d' : '14d'}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Custom Card Composer */}
-        {composerOpen && (
-          <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 p-4 space-y-3 animate-fade-in">
-            <div className="text-xs font-semibold text-[var(--ink)]">
-              Create a Personal Study Card (ES RVR60 term or Big Story insight)
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                id="custom-card-front"
-                type="text"
-                value={frontDraft}
-                onChange={(e) => setFrontDraft(e.target.value)}
-                placeholder="Front (e.g. Escudo / Shield — Psalm 3:3)"
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)]"
-              />
-              <input
-                id="custom-card-back"
-                type="text"
-                value={backDraft}
-                onChange={(e) => setBackDraft(e.target.value)}
-                placeholder="Back meaning (e.g. God as protective defender)"
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)]"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                id="custom-card-note"
-                type="text"
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-                placeholder="Context or memory clue (optional)"
-                className="sm:col-span-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)]"
-              />
-              <input
-                id="custom-card-root"
-                type="text"
-                value={rootDraft}
-                onChange={(e) => setRootDraft(e.target.value)}
-                placeholder="Verse / Root (optional)"
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-mono-meta text-[var(--ink)]"
-              />
-            </div>
-            <div className="flex justify-end">
-              <button
-                id="save-custom-card-btn"
-                type="button"
-                disabled={!frontDraft.trim() || !backDraft.trim()}
-                onClick={handleCreateCustomCard}
-                className="rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-45"
-                style={{ backgroundColor: 'var(--sage)' }}
-              >
-                Save to Study Deck
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+    <div className="space-y-4 animate-fade-in">
+      {/* Slim Filter & New Card Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              { value: 'DUE', label: `Due Today (${deckStats.dueToday})` },
-              { value: 'VOCAB', label: 'Spanish RVR60' },
-              { value: 'BIG_STORY', label: 'Big Story & Eras' },
-              { value: 'GENRE', label: 'Literary Genres' },
-              { value: 'CUSTOM', label: `My Cards (${state.customCards.length})` },
+              { value: 'DUE', label: `Due (${deckStats.dueToday})` },
+              { value: 'VOCAB', label: 'RVR60' },
+              { value: 'BIG_STORY', label: 'Big Story' },
+              { value: 'GENRE', label: 'Genres' },
+              { value: 'CUSTOM', label: `Mine (${state.customCards.length})` },
               { value: 'ALL', label: `All (${deckStats.total})` },
             ] as const
           ).map((chip) => (
@@ -238,13 +128,88 @@ export function StudyFlashcardsPanel() {
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                 filter === chip.value
                   ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent-border)] font-semibold'
-                  : 'bg-[var(--bg)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
+                  : 'bg-[var(--surface)] text-[var(--ink-secondary)] border-[var(--border)] hover:text-[var(--ink)]'
               }`}
             >
               {chip.label}
             </button>
           ))}
         </div>
+
+        <button
+          id="open-custom-card-btn"
+          type="button"
+          onClick={() => setComposerOpen((v) => !v)}
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--bg-subtle)] px-3 py-1 text-xs font-medium text-[var(--ink)] cursor-pointer shrink-0"
+        >
+          {composerOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+          {composerOpen ? 'Close' : 'New card'}
+        </button>
+      </div>
+
+      {/* Custom Card Composer */}
+      {composerOpen && (
+        <div className="editorial-card p-4 space-y-3 animate-fade-in">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input
+              id="custom-card-front"
+              type="text"
+              value={frontDraft}
+              onChange={(e) => setFrontDraft(e.target.value)}
+              placeholder="Front (e.g. Escudo — Salmos 3:3)"
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--ink)]"
+            />
+            <input
+              id="custom-card-back"
+              type="text"
+              value={backDraft}
+              onChange={(e) => setBackDraft(e.target.value)}
+              placeholder="Meaning (e.g. God as protective shield)"
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--ink)]"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              id="custom-card-note"
+              type="text"
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              placeholder="Context note (optional)"
+              className="sm:col-span-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--ink)]"
+            />
+            <input
+              id="custom-card-root"
+              type="text"
+              value={rootDraft}
+              onChange={(e) => setRootDraft(e.target.value)}
+              placeholder="Verse / root (optional)"
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-mono-meta text-[var(--ink)]"
+            />
+          </div>
+          <div className="flex justify-end">
+            <button
+              id="save-custom-card-btn"
+              type="button"
+              disabled={!frontDraft.trim() || !backDraft.trim()}
+              onClick={handleCreateCustomCard}
+              className="rounded-xl px-4 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-45"
+              style={{ backgroundColor: 'var(--sage)' }}
+            >
+              Save Card
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quiet Inline Leitner Summary */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-meta text-[11px] text-[var(--ink-muted)] px-0.5">
+        <span>New {deckStats.boxCounts[1]}</span>
+        <span>·</span>
+        <span>Familiar {deckStats.boxCounts[2]}</span>
+        <span>·</span>
+        <span>Strong {deckStats.boxCounts[3]}</span>
+        <span>·</span>
+        <span className="text-[var(--sage-strong)]">Mastered {deckStats.boxCounts[4]}</span>
       </div>
 
       {/* Feedback Toast */}

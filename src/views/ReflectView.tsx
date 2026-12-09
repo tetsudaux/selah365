@@ -27,7 +27,6 @@ import {
   buildYouVersionRvr60Url,
 } from '../lib/rvr60Links';
 import { useApp } from '../context/useApp';
-import { LanguagePill } from '../components/LanguagePill';
 
 type ReflectTab = 'meditate' | 'prayers' | 'archive';
 type ReflectSource = 'today' | 'review';
@@ -143,11 +142,6 @@ export function ReflectView() {
     source === 'today'
       ? formatSessionSummaryEn(session)
       : activeReviewCard?.backAnswer ?? formatSessionSummaryEn(session);
-
-  const anchorExplanation =
-    source === 'today'
-      ? guide.keyTakeaway
-      : activeReviewCard?.backExplanation ?? guide.keyTakeaway;
 
   // Meditation & Prayer draft states
   const [customAnchorPhrase, setCustomAnchorPhrase] = useState('');
@@ -334,42 +328,29 @@ export function ReflectView() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--sage-strong)] font-semibold">
-              Orar y Meditar la Palabra
-            </span>
-            <LanguagePill lang="es" label="Scripture-Rooted Prayer" />
-          </div>
-          <span className="font-mono-meta text-xs text-[var(--ink-secondary)]">
-            {state.lectioLogs.length} Word Meditations · {state.prayers.length} Prayers
+      {/* Minimal Header */}
+      <header className="space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
+            Reflect &amp; Pray
+          </h1>
+          <span className="font-mono-meta text-xs text-[var(--ink-muted)]">
+            S{session.sessionNumber} · {formatSessionSummaryEs(session)}
           </span>
         </div>
 
-        <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
-          Reflect &amp; Pray the Word
-        </h1>
-        <p className="text-sm sm:text-[15px] text-[var(--ink-secondary)] prose-editorial">
-          Meditate slowly on <strong>today’s Scripture study</strong> or on a{' '}
-          <strong>concept from your Review deck</strong>, and turn what God spoke in His Word
-          directly into personal prayer.
-        </p>
-
-        {/* Sub-Tab Selector */}
-        <div className="inline-flex flex-wrap rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1 gap-1">
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-1">
           {(
             [
-              { value: 'meditate', label: 'Meditate & Pray the Word', icon: Feather },
+              { value: 'meditate', label: 'Meditate', icon: Feather },
               {
                 value: 'prayers',
-                label: `Scripture Prayer Journal (${state.prayers.length})`,
+                label: `Prayers (${state.prayers.length})`,
                 icon: Heart,
               },
               {
                 value: 'archive',
-                label: `Reflections Archive (${compiledJournal.length})`,
+                label: `Archive (${compiledJournal.length})`,
                 icon: BookHeart,
               },
             ] as const
@@ -382,38 +363,27 @@ export function ReflectView() {
                 id={`reflect-tab-${item.value}`}
                 type="button"
                 onClick={() => setTab(item.value)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-medium transition-all cursor-pointer ${
                   active
-                    ? 'bg-[var(--sage-soft)] text-[var(--sage-strong)] font-semibold'
+                    ? 'bg-[var(--surface)] text-[var(--sage-strong)] font-semibold shadow-xs'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </div>
       </header>
 
-      {/* =================================================================
-          TAB 1: SCRIPTURE-ROOTED MEDITATION & PRAYER (TODAY OR REVIEW)
-         ================================================================= */}
+      {/* TAB 1: MEDITATE & PRAY THE WORD */}
       {tab === 'meditate' && (
         <section className="space-y-5 animate-fade-in">
-          {/* Anchor Source Switcher: Today's Study vs. From My Review */}
+          {/* Card 1: Scripture Anchor */}
           <div className="editorial-card p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="font-mono-meta text-[10px] uppercase tracking-widest text-[var(--sage-strong)] font-semibold">
-                  01 · Choose Your Scripture Anchor
-                </span>
-                <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)] mt-0.5">
-                  What Part of the Word Are You Meditating On?
-                </h2>
-              </div>
-
-              <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
                 <button
                   id="reflect-source-today"
                   type="button"
@@ -445,118 +415,83 @@ export function ReflectView() {
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5 text-[var(--sage)]" />
-                  From Review Deck
+                  From Review
                 </button>
               </div>
+
+              {source === 'today' ? (
+                <div className="flex items-center gap-2">
+                  <a
+                    href={buildYouVersionRvr60Url(
+                      session.psalmPassage?.bookId ?? primaryOt.bookId,
+                      session.psalmPassage?.chapters[0].chapter ?? primaryOt.chapters[0].chapter
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sage-strong)] hover:underline"
+                  >
+                    {session.psalmPassage ? session.psalmPassage.labelEs : primaryOt.labelEs}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <span className="text-[var(--border-strong)]">·</span>
+                  <a
+                    href={buildBibleGatewayRvr60Url(session.ntPassage.labelEs)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+                  >
+                    {session.ntPassage.labelEs}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('review', { reviewTab: 'cards' })}
+                  className="inline-flex items-center gap-1 text-xs text-[var(--accent-strong)] hover:underline cursor-pointer"
+                >
+                  Study Deck <ArrowRight className="h-3 w-3" />
+                </button>
+              )}
             </div>
 
-            {/* SOURCE A: TODAY'S READING & STUDY ANCHOR */}
-            {source === 'today' && (
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <LanguagePill lang="es" label="ES RVR60 Passages" alwaysShow />
-                      <span className="font-mono-meta text-[11px] text-[var(--ink-muted)]">
-                        Week {session.weekNumber} · Session {session.sessionNumber}
-                      </span>
-                    </div>
-                    <h3 className="font-serif-editorial text-2xl font-medium text-[var(--ink)] mt-1.5">
-                      {formatSessionSummaryEs(session)}
-                    </h3>
-                    <p className="font-mono-meta text-xs text-[var(--ink-secondary)]">
-                      {guide.title} ({formatSessionSummaryEn(session)})
-                    </p>
-                  </div>
-
-                  {/* Direct RVR60 Re-read Links while meditating */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href={buildYouVersionRvr60Url(
-                        session.psalmPassage?.bookId ?? primaryOt.bookId,
-                        session.psalmPassage?.chapters[0].chapter ?? primaryOt.chapters[0].chapter
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-white"
-                      style={{ backgroundColor: 'var(--sage)' }}
-                    >
-                      Re-read {session.psalmPassage ? session.psalmPassage.labelEs : primaryOt.labelEs}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                    <a
-                      href={buildBibleGatewayRvr60Url(session.ntPassage.labelEs)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-subtle)]"
-                    >
-                      {session.ntPassage.labelEs} (BG)
-                      <ExternalLink className="h-3 w-3 text-[var(--ink-muted)]" />
-                    </a>
-                  </div>
-                </div>
-
+            {source === 'today' ? (
+              <div className="space-y-3">
                 <blockquote
                   className="border-l-2 pl-3.5 py-0.5 text-sm text-[var(--ink-secondary)] prose-editorial"
                   style={{ borderColor: 'var(--accent)' }}
                 >
-                  <strong className="text-[var(--ink)]">Today’s Takeaway:</strong> “{guide.keyTakeaway}”
+                  “{guide.keyTakeaway}”
                 </blockquote>
 
-                {/* Tap a Spanish RVR60 word/term from Today's Bilingual Bridge to savor */}
-                <div className="space-y-2 pt-1">
-                  <div className="text-xs font-medium text-[var(--ink-secondary)]">
-                    Tap a word from today’s reading to savor (or type a specific verse like{' '}
-                    <span className="font-mono-meta">Salmos 1:2-3</span>):
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {guide.bilingualBridge.map((term) => {
-                      const active = effectiveAnchorPhrase === term.termEs;
-                      return (
-                        <button
-                          key={term.termEs}
-                          type="button"
-                          onClick={() => setCustomAnchorPhrase(term.termEs)}
-                          className="rounded-full border px-3 py-1.5 text-xs transition-colors cursor-pointer"
-                          style={{
-                            backgroundColor: active ? 'var(--sage-soft)' : 'var(--surface)',
-                            borderColor: active ? 'var(--sage)' : 'var(--border)',
-                            color: active ? 'var(--sage-strong)' : 'var(--ink)',
-                          }}
-                        >
-                          <span className="font-serif-editorial italic font-semibold">
-                            {term.termEs}
-                          </span>{' '}
-                          <span className="text-[var(--ink-secondary)]">
-                            — {term.meaningEn.split('(')[0].trim()}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {guide.bilingualBridge.map((term) => {
+                    const active = effectiveAnchorPhrase === term.termEs;
+                    return (
+                      <button
+                        key={term.termEs}
+                        type="button"
+                        onClick={() => setCustomAnchorPhrase(term.termEs)}
+                        className="rounded-full border px-3 py-1 text-xs transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: active ? 'var(--sage-soft)' : 'var(--bg)',
+                          borderColor: active ? 'var(--sage)' : 'var(--border)',
+                          color: active ? 'var(--sage-strong)' : 'var(--ink)',
+                        }}
+                      >
+                        <span className="font-serif-editorial italic font-semibold">
+                          {term.termEs}
+                        </span>{' '}
+                        <span className="text-[var(--ink-secondary)]">
+                          · {term.meaningEn.split('(')[0].trim()}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            )}
-
-            {/* SOURCE B: REVIEW DECK CARD ANCHOR */}
-            {source === 'review' && (
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <label
-                    htmlFor="reflect-review-card-select"
-                    className="text-xs font-semibold text-[var(--ink)]"
-                  >
-                    Select a Study Card or Spanish RVR60 Concept from Your Review Hub:
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => navigate('review', { reviewTab: 'cards' })}
-                    className="inline-flex items-center gap-1 text-xs text-[var(--accent-strong)] hover:underline cursor-pointer"
-                  >
-                    Open Study Deck <ArrowRight className="h-3 w-3" />
-                  </button>
-                </div>
-
+            ) : (
+              <div className="space-y-3">
                 <select
                   id="reflect-review-card-select"
                   value={activeReviewCard?.id ?? ''}
@@ -565,7 +500,7 @@ export function ReflectView() {
                     setReflectCardId(e.target.value);
                     setCustomAnchorPhrase('');
                   }}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--ink)]"
                 >
                   {reviewCandidates.map((card) => (
                     <option key={card.id} value={card.id}>
@@ -575,21 +510,19 @@ export function ReflectView() {
                 </select>
 
                 {activeReviewCard && (
-                  <div className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)]/50 p-4 space-y-1.5">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="font-serif-editorial italic text-xl font-semibold text-[var(--sage-strong)]">
+                  <div className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)]/45 p-3.5 space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-serif-editorial italic text-lg font-medium text-[var(--sage-strong)]">
                         {activeReviewCard.frontPrompt}
-                      </h3>
+                      </span>
                       {activeReviewCard.rootOrRef && (
                         <span className="font-mono-meta text-[11px] text-[var(--ink-muted)]">
                           {activeReviewCard.rootOrRef}
                         </span>
                       )}
                     </div>
-                    <p className="text-sm font-semibold text-[var(--ink)]">
-                      {activeReviewCard.backAnswer}
-                    </p>
-                    <p className="text-xs sm:text-sm text-[var(--ink-secondary)] prose-editorial">
+                    <p className="text-xs text-[var(--ink-secondary)] prose-editorial">
+                      <strong className="text-[var(--ink)]">{activeReviewCard.backAnswer}:</strong>{' '}
                       {activeReviewCard.backExplanation}
                     </p>
                   </div>
@@ -597,196 +530,146 @@ export function ReflectView() {
               </div>
             )}
 
-            {/* Custom Verse / Anchor Phrase Field */}
-            <div>
-              <label
-                htmlFor="lectio-anchor-word-input"
-                className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5"
-              >
-                Verse, phrase, or RVR60 word you are holding in meditation:
-              </label>
-              <input
-                id="lectio-anchor-word-input"
-                type="text"
-                value={customAnchorPhrase}
-                onChange={(e) => setCustomAnchorPhrase(e.target.value)}
-                placeholder={effectiveAnchorPhrase}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm font-serif-editorial italic text-[var(--ink)]"
+            <input
+              id="lectio-anchor-word-input"
+              type="text"
+              value={customAnchorPhrase}
+              onChange={(e) => setCustomAnchorPhrase(e.target.value)}
+              placeholder={`Anchor word or verse (default: ${effectiveAnchorPhrase})`}
+              aria-label="Anchor word or verse"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm font-serif-editorial italic text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+            />
+          </div>
+
+          {/* Card 2: Meditate & Pray */}
+          <div className="editorial-card p-5 space-y-4">
+            {/* Meditation Prompts */}
+            <div className="space-y-2.5">
+              <div className="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                Meditate
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {meditationPrompts.map((item, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() =>
+                      setMeditationNote((prev) =>
+                        prev.trim() ? `${prev}\n\n${item.label}: ` : `${item.label} — `
+                      )
+                    }
+                    className="text-left rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent-border)] p-3 transition-colors cursor-pointer space-y-1"
+                  >
+                    <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--accent-strong)] font-semibold">
+                      {item.label}
+                    </div>
+                    <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                      {item.question}
+                    </p>
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id="meditation-note-textarea"
+                rows={2}
+                value={meditationNote}
+                onChange={(e) => setMeditationNote(e.target.value)}
+                placeholder={`What stands out from ${anchorSummaryEs}?`}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
               />
             </div>
-          </div>
 
-          {/* STEP 2: MEDITATE ON THE WORD (HEAD -> HEART) */}
-          <div className="editorial-card p-6 space-y-4">
-            <div>
-              <span className="font-mono-meta text-[10px] uppercase tracking-widest text-[var(--accent-strong)] font-semibold">
-                02 · Meditate on the Word (Head → Heart)
-              </span>
-              <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)] mt-0.5">
-                Ponder What God Revealed Today
-              </h2>
-              <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-                Tap any prompt below to carry it into your meditation note.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {meditationPrompts.map((item, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() =>
-                    setMeditationNote((prev) =>
-                      prev.trim() ? `${prev}\n\n${item.label}: ` : `${item.label} — `
-                    )
-                  }
-                  className="text-left rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]/40 p-3.5 transition-colors cursor-pointer space-y-1"
-                >
-                  <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--accent-strong)] font-semibold">
-                    {item.label}
-                  </div>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                    {item.question}
-                  </p>
-                </button>
-              ))}
-            </div>
-
-            <textarea
-              id="meditation-note-textarea"
-              rows={3}
-              value={meditationNote}
-              onChange={(e) => setMeditationNote(e.target.value)}
-              placeholder={`What truth from ${anchorSummaryEs} (“${effectiveAnchorPhrase}”) do you want to sink deeply into your heart today?`}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] leading-relaxed"
-            />
-          </div>
-
-          {/* STEP 3: PRAY THE WORD BACK TO GOD */}
-          <div className="editorial-card p-6 space-y-4">
-            <div>
-              <span className="font-mono-meta text-[10px] uppercase tracking-widest text-[var(--sage-strong)] font-semibold">
-                03 · Pray the Word Back to God
-              </span>
-              <h2 className="font-serif-editorial text-2xl font-medium text-[var(--ink)] mt-0.5">
-                Turn Today’s Scripture Into Prayer
-              </h2>
-              <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-                Choose a biblical prayer posture—tap “Use starter” if you’d like a gentle opening line anchored in{' '}
-                <strong className="text-[var(--ink)]">{anchorSummaryEs}</strong>.
-              </p>
-            </div>
-
-            {/* 4 Biblical Prayer Postures */}
-            <div className="flex flex-wrap gap-2">
-              {PRAYER_POSTURES.map((p) => {
-                const active = posture === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    id={`prayer-posture-${p.id}`}
-                    type="button"
-                    onClick={() => setPosture(p.id)}
-                    className="rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: active ? 'var(--sage-soft)' : 'var(--bg)',
-                      borderColor: active ? 'var(--sage)' : 'var(--border)',
-                      color: active ? 'var(--sage-strong)' : 'var(--ink-secondary)',
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="editorial-card-subtle px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-              <span className="font-serif-editorial italic text-[var(--ink-secondary)]">
-                “{prayerStarter}”
-              </span>
-              <button
-                id="use-prayer-starter-btn"
-                type="button"
-                onClick={() => setPrayerText(prayerStarter)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--ink)] shrink-0 cursor-pointer"
-              >
-                Use starter
-              </button>
-            </div>
-
-            <textarea
-              id="lectio-prayer-textarea"
-              rows={4}
-              value={prayerText}
-              onChange={(e) => setPrayerText(e.target.value)}
-              placeholder={`Pray in response to ${anchorSummaryEs} (${anchorSummaryEn})...`}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] leading-relaxed"
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="inline-flex items-center gap-2 text-xs text-[var(--ink-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={alsoAddPrayer}
-                  onChange={(e) => setAlsoAddPrayer(e.target.checked)}
-                  className="h-4 w-4 accent-[var(--sage)] cursor-pointer"
-                />
-                Also track in my Scripture Prayer Journal
-              </label>
-
-              <button
-                id="complete-lectio-btn"
-                type="button"
-                disabled={!prayerText.trim() && !meditationNote.trim()}
-                onClick={handleSaveMeditationAndPrayer}
-                className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-45"
-                style={{ backgroundColor: 'var(--sage)' }}
-              >
-                <Feather className="h-3.5 w-3.5" />
-                Save Word Meditation &amp; Prayer (+25 XP)
-              </button>
-            </div>
-
-            {savedBanner && (
-              <div
-                id="lectio-saved-banner"
-                className="rounded-xl border px-4 py-2.5 text-xs flex items-center gap-2 animate-fade-in"
-                style={{
-                  backgroundColor: 'var(--sage-soft)',
-                  borderColor: 'var(--sage-border)',
-                  color: 'var(--sage-strong)',
-                }}
-              >
-                <Sparkles className="h-4 w-4 shrink-0" />
-                <span>
-                  Saved quietly alongside <strong>{anchorSummaryEs}</strong>. Carry this Word with
-                  you today.
+            {/* Prayer Response */}
+            <div className="space-y-3 pt-3 border-t border-[var(--border)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--sage-strong)] font-semibold">
+                  Pray the Word
                 </span>
+                <button
+                  id="use-prayer-starter-btn"
+                  type="button"
+                  onClick={() => setPrayerText(prayerStarter)}
+                  className="text-xs text-[var(--sage-strong)] hover:underline cursor-pointer"
+                >
+                  Insert starter
+                </button>
               </div>
-            )}
+
+              <div className="flex flex-wrap gap-1.5">
+                {PRAYER_POSTURES.map((p) => {
+                  const active = posture === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      id={`prayer-posture-${p.id}`}
+                      type="button"
+                      onClick={() => setPosture(p.id)}
+                      className="rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: active ? 'var(--sage-soft)' : 'var(--bg)',
+                        borderColor: active ? 'var(--sage)' : 'var(--border)',
+                        color: active ? 'var(--sage-strong)' : 'var(--ink-secondary)',
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <textarea
+                id="lectio-prayer-textarea"
+                rows={4}
+                value={prayerText}
+                onChange={(e) => setPrayerText(e.target.value)}
+                placeholder={`Pray in response to ${anchorSummaryEs} (${anchorSummaryEn})...`}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] leading-relaxed"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--ink-secondary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={alsoAddPrayer}
+                    onChange={(e) => setAlsoAddPrayer(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[var(--sage)] cursor-pointer"
+                  />
+                  Also save to Prayer Journal
+                </label>
+
+                <button
+                  id="complete-lectio-btn"
+                  type="button"
+                  disabled={!prayerText.trim() && !meditationNote.trim()}
+                  onClick={handleSaveMeditationAndPrayer}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-45"
+                  style={{ backgroundColor: 'var(--sage)' }}
+                >
+                  <Feather className="h-3.5 w-3.5" />
+                  Save (+25 XP)
+                </button>
+              </div>
+
+              {savedBanner && (
+                <div
+                  id="lectio-saved-banner"
+                  className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2 text-xs text-[var(--sage-strong)] flex items-center gap-2 animate-fade-in"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span>Saved alongside {anchorSummaryEs}.</span>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Carry With You Card (most recent Word meditation) */}
           {latestLectio && (
-            <div className="editorial-card-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--accent-strong)] font-semibold">
-                  Latest Word Carried · {latestLectio.passageRef}
-                </div>
-                <p className="font-serif-editorial italic text-base text-[var(--ink)] mt-0.5">
-                  “{latestLectio.anchorWord}” — {latestLectio.prayerText}
-                </p>
-              </div>
-              <span className="font-mono-meta text-[11px] text-[var(--ink-muted)] shrink-0">
-                {latestLectio.dateIso}
-              </span>
+            <div className="px-1 flex items-baseline justify-between gap-3 text-xs text-[var(--ink-muted)]">
+              <p className="truncate font-serif-editorial italic">
+                Latest: “{latestLectio.anchorWord}” — {latestLectio.prayerText}
+              </p>
+              <span className="font-mono-meta shrink-0">{latestLectio.dateIso}</span>
             </div>
           )}
-
-          {/* Subtle Anchor Explanation Reminder */}
-          <p className="text-xs text-[var(--ink-muted)] text-center prose-editorial mx-auto">
-            “{anchorExplanation}”
-          </p>
         </section>
       )}
 

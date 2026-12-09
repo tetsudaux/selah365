@@ -9,19 +9,16 @@ import {
   Compass,
   Feather,
   Search,
-  ShieldCheck,
 } from 'lucide-react';
 import { BIBLE_BOOKS } from '../data/books';
 import { BIBLICAL_ERAS } from '../data/eras';
 import {
   SCHEDULE_260,
-  SCHEDULE_INTEGRITY,
   formatSessionSummaryEn,
   formatSessionSummaryEs,
 } from '../data/scheduleEngine';
 import { formatIsoShortDate } from '../lib/dateUtils';
 import { useApp } from '../context/useApp';
-import { LanguagePill } from '../components/LanguagePill';
 
 type StatusFilter = 'all' | 'current' | 'completed';
 
@@ -39,12 +36,9 @@ export function RoadmapView() {
   const [selectedBookId, setSelectedBookId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Determine the era containing the user's current active session
   const currentEraId = SCHEDULE_260[activeSessionNumber - 1]?.eraId ?? 'era-1';
   const [expandedEras, setExpandedEras] = useState<Record<string, boolean>>({
     [currentEraId]: true,
-    'era-1': true,
-    'era-2': true,
   });
 
   const toggleEra = (eraId: string) => {
@@ -80,7 +74,6 @@ export function RoadmapView() {
           const haystack = [
             era.title,
             era.subtitle,
-            era.movement,
             `week ${s.weekNumber}`,
             `session ${s.sessionNumber}`,
             formatSessionSummaryEn(s),
@@ -121,55 +114,16 @@ export function RoadmapView() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <header className="space-y-3">
+      {/* Minimal Header */}
+      <header className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--accent-strong)] font-semibold">
-              16 Biblical Eras · 52 Weeks
-            </span>
-            <LanguagePill lang="en" label="Big Story Map" />
-          </div>
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono-meta text-[11px] border"
-            style={{
-              backgroundColor: 'var(--sage-soft)',
-              color: 'var(--sage-strong)',
-              borderColor: 'var(--sage-border)',
-            }}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {SCHEDULE_INTEGRITY.totalBooksCovered} Books ·{' '}
-            {SCHEDULE_INTEGRITY.uniqueChaptersScheduled.toLocaleString()} Unique Chapters
-          </span>
-        </div>
-
-        <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
-          The 1-Year Big Story Roadmap
-        </h1>
-        <p className="text-sm sm:text-[15px] text-[var(--ink-secondary)] prose-editorial">
-          Walk through all 66 books and 1,189 chapters at your own unhurried pace—no ideal dates,
-          no catching up. Every session patiently waits right where you left off.
-        </p>
-
-        {/* Compact Progress Strip */}
-        <div className="editorial-card p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex-1 min-w-[200px]">
-            <div className="flex items-center justify-between text-xs mb-1.5">
-              <span className="font-medium text-[var(--ink)]">Year Journey Progress</span>
-              <span className="font-mono-meta text-[var(--ink-secondary)]">
-                {completedSessionsCount}/260 Sessions · {completedChaptersCount.toLocaleString()}/1,189 Chapters
-              </span>
-            </div>
-            <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: `${Math.round((completedChaptersCount / 1189) * 100)}%`,
-                  backgroundColor: 'var(--sage)',
-                }}
-              />
-            </div>
+          <div>
+            <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
+              Roadmap
+            </h1>
+            <p className="font-mono-meta text-xs text-[var(--ink-secondary)] mt-1">
+              {completedSessionsCount}/260 sessions · {completedChaptersCount.toLocaleString()}/1,189 chapters · Self-paced
+            </p>
           </div>
 
           <button
@@ -179,92 +133,82 @@ export function RoadmapView() {
             className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shrink-0 cursor-pointer"
             style={{ backgroundColor: 'var(--accent-strong)' }}
           >
-            Continue Session {nextUncompletedSessionNumber}
+            Session {nextUncompletedSessionNumber}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
-      </header>
 
-      {/* Filters Toolbar */}
-      <section
-        aria-label="Roadmap Filters"
-        className="editorial-card p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between"
-      >
-        <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1 self-start">
-          {(
-            [
-              { value: 'all', label: 'All Eras' },
-              { value: 'current', label: 'Current' },
-              { value: 'completed', label: 'Completed' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.value}
-              id={`roadmap-filter-${tab.value}`}
-              type="button"
-              onClick={() => setStatusFilter(tab.value)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                statusFilter === tab.value
-                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs font-semibold'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2.5 flex-1 md:max-w-lg">
-          <div className="relative flex-1">
-            <Search className="h-4 w-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="roadmap-search-input"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search era, week, or chapter..."
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
-            />
+        {/* Slim Filter Row */}
+        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center justify-between">
+          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5 self-start">
+            {(
+              [
+                { value: 'all', label: 'All' },
+                { value: 'current', label: 'Current' },
+                { value: 'completed', label: 'Done' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.value}
+                id={`roadmap-filter-${tab.value}`}
+                type="button"
+                onClick={() => setStatusFilter(tab.value)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  statusFilter === tab.value
+                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs font-semibold'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <select
-            id="roadmap-book-select"
-            aria-label="Filter by Bible book"
-            value={selectedBookId}
-            onChange={(e) => setSelectedBookId(e.target.value)}
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-medium text-[var(--ink)]"
-          >
-            <option value="all">All 66 Books</option>
-            <optgroup label="Old Testament (39)">
-              {BIBLE_BOOKS.filter((b) => b.testament === 'OT').map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.nameEn} ({b.nameEs})
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="New Testament (27)">
-              {BIBLE_BOOKS.filter((b) => b.testament === 'NT').map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.nameEn} ({b.nameEs})
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </div>
-      </section>
+          <div className="flex gap-2 flex-1 sm:max-w-md">
+            <div className="relative flex-1">
+              <Search className="h-3.5 w-3.5 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="roadmap-search-input"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search book or era..."
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+              />
+            </div>
 
-      {/* 16 Biblical Eras Vertical Timeline */}
+            <select
+              id="roadmap-book-select"
+              aria-label="Filter by Bible book"
+              value={selectedBookId}
+              onChange={(e) => setSelectedBookId(e.target.value)}
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
+            >
+              <option value="all">All 66 books</option>
+              <optgroup label="Old Testament">
+                {BIBLE_BOOKS.filter((b) => b.testament === 'OT').map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.nameEs}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="New Testament">
+                {BIBLE_BOOKS.filter((b) => b.testament === 'NT').map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.nameEs}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </div>
+        </div>
+      </header>
+
+      {/* 16 Eras List */}
       {filteredByEra.length === 0 ? (
         <div className="editorial-card p-8 text-center space-y-2">
-          <Compass className="h-7 w-7 mx-auto text-[var(--ink-muted)]" />
-          <p className="font-serif-editorial text-lg text-[var(--ink)]">
-            No sessions match this filter yet.
-          </p>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            {statusFilter === 'completed'
-              ? 'Complete your first session in Today’s Ritual and it will appear here.'
-              : 'Try clearing your book filter or search query.'}
-          </p>
+          <Compass className="h-6 w-6 mx-auto text-[var(--ink-muted)]" />
+          <p className="text-sm text-[var(--ink-secondary)]">No matching sessions.</p>
           <button
             type="button"
             onClick={() => {
@@ -272,13 +216,13 @@ export function RoadmapView() {
               setSelectedBookId('all');
               setSearchQuery('');
             }}
-            className="mt-2 rounded-xl border border-[var(--border)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            className="rounded-lg border border-[var(--border)] px-3 py-1 text-xs text-[var(--ink)] hover:bg-[var(--bg-subtle)] cursor-pointer"
           >
-            Reset Filters
+            Reset
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {filteredByEra.map(
             ({
               era,
@@ -309,74 +253,37 @@ export function RoadmapView() {
                     type="button"
                     onClick={() => toggleEra(era.id)}
                     aria-expanded={isOpen}
-                    className="w-full p-5 text-left hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                    className="w-full px-5 py-4 text-left hover:bg-[var(--surface-hover)] transition-colors cursor-pointer flex items-center justify-between gap-4"
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        <div
-                          className="h-9 w-9 rounded-xl flex items-center justify-center font-mono-meta text-xs font-semibold shrink-0 mt-0.5 border"
-                          style={{
-                            backgroundColor: isEraComplete
-                              ? 'var(--sage-soft)'
-                              : isEraCurrent
-                              ? 'var(--accent-soft)'
-                              : 'var(--bg-subtle)',
-                            color: isEraComplete
-                              ? 'var(--sage-strong)'
-                              : isEraCurrent
-                              ? 'var(--accent-strong)'
-                              : 'var(--ink-secondary)',
-                            borderColor: isEraComplete
-                              ? 'var(--sage-border)'
-                              : isEraCurrent
-                              ? 'var(--accent-border)'
-                              : 'var(--border)',
-                          }}
-                        >
-                          {String(era.number).padStart(2, '0')}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono-meta text-[11px] text-[var(--accent-strong)] font-medium">
-                              {era.movement}
-                            </span>
-                            <span className="text-[var(--border-strong)]">·</span>
-                            <span className="font-mono-meta text-[11px] text-[var(--ink-muted)]">
-                              Weeks {firstWeek === lastWeek ? firstWeek : `${firstWeek}–${lastWeek}`}
-                            </span>
-                            <span className="text-[var(--border-strong)]">·</span>
-                            <span className="font-mono-meta text-[11px] text-[var(--ink-muted)]">
-                              {era.timeframe}
-                            </span>
-                          </div>
-                          <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)] mt-0.5">
-                            {era.title}{' '}
-                            <span className="text-base font-normal text-[var(--ink-secondary)]">
-                              ({era.subtitle})
-                            </span>
-                          </h2>
-                          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1 prose-editorial">
-                            {era.description}
-                          </p>
-                        </div>
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="font-mono-meta text-xs text-[var(--ink-muted)] w-5 shrink-0">
+                        {String(era.number).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="font-serif-editorial text-lg font-medium text-[var(--ink)] truncate">
+                          {era.title}
+                        </h2>
+                        <p className="font-mono-meta text-[11px] text-[var(--ink-muted)] truncate">
+                          W{firstWeek === lastWeek ? firstWeek : `${firstWeek}–${lastWeek}`} · {era.subtitle}
+                        </p>
                       </div>
+                    </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-mono-meta text-xs text-[var(--ink-secondary)]">
-                          {completedInEra}/{totalSessions}
-                        </span>
-                        {isOpen ? (
-                          <ChevronUp className="h-4 w-4 text-[var(--ink-muted)]" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 text-[var(--ink-muted)]" />
-                        )}
-                      </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="font-mono-meta text-xs text-[var(--ink-secondary)]">
+                        {completedInEra}/{totalSessions}
+                      </span>
+                      {isOpen ? (
+                        <ChevronUp className="h-4 w-4 text-[var(--ink-muted)]" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-[var(--ink-muted)]" />
+                      )}
                     </div>
                   </button>
 
                   {isOpen && (
-                    <div className="px-5 pb-5 pt-2 border-t border-[var(--border)] bg-[var(--bg)]/60">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                    <div className="px-4 pb-4 pt-3 border-t border-[var(--border)] bg-[var(--bg)]/50">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {matchingSessions.map((session) => {
                           const prog = state.sessions[session.sessionNumber];
                           const isDone = Boolean(prog?.completed);
@@ -390,13 +297,9 @@ export function RoadmapView() {
                               id={`roadmap-session-${session.sessionNumber}`}
                               type="button"
                               onClick={() => jumpToSession(session.sessionNumber)}
-                              className="group text-left rounded-xl border p-3.5 transition-all hover:border-[var(--border-strong)] cursor-pointer flex items-start justify-between gap-3"
+                              className="group text-left rounded-xl border px-3.5 py-2.5 transition-colors hover:border-[var(--border-strong)] cursor-pointer flex items-center justify-between gap-3"
                               style={{
-                                backgroundColor: isActive
-                                  ? 'var(--surface)'
-                                  : isDone
-                                  ? 'var(--sage-soft)'
-                                  : 'var(--surface)',
+                                backgroundColor: isDone ? 'var(--sage-soft)' : 'var(--surface)',
                                 borderColor: isActive
                                   ? 'var(--accent)'
                                   : isDone
@@ -405,47 +308,34 @@ export function RoadmapView() {
                               }}
                             >
                               <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5 font-mono-meta text-[11px]">
+                                <div className="flex items-center gap-1.5 font-mono-meta text-[11px]">
                                   <span className="font-semibold text-[var(--ink)]">
                                     S{session.sessionNumber}
                                   </span>
                                   <span className="text-[var(--ink-muted)]">
-                                    W{session.weekNumber} · Part {session.dayOfWeek}
+                                    W{session.weekNumber}
                                   </span>
                                   {doneDateLabel && (
                                     <span className="text-[var(--sage-strong)]">
-                                      · Done {doneDateLabel}
-                                    </span>
-                                  )}
-                                  {isActive && (
-                                    <span className="rounded px-1.5 py-0.2 bg-[var(--accent-soft)] text-[var(--accent-strong)] font-semibold">
-                                      Active
+                                      · {doneDateLabel}
                                     </span>
                                   )}
                                   {hasNote && (
-                                    <span
-                                      title="Has personal journal note"
-                                      className="inline-flex items-center text-[var(--sage-strong)]"
-                                    >
-                                      <Feather className="h-3 w-3" />
-                                    </span>
+                                    <Feather className="h-3 w-3 text-[var(--sage-strong)]" />
                                   )}
                                 </div>
-                                <p className="text-sm font-medium text-[var(--ink)] mt-1 truncate">
+                                <p className="text-xs sm:text-sm font-medium text-[var(--ink)] mt-0.5 truncate">
                                   {formatSessionSummaryEs(session)}
-                                </p>
-                                <p className="font-mono-meta text-[11px] text-[var(--ink-secondary)] truncate">
-                                  {formatSessionSummaryEn(session)}
                                 </p>
                               </div>
 
-                              <div className="shrink-0 mt-0.5">
+                              <div className="shrink-0">
                                 {isDone ? (
-                                  <CheckCircle2 className="h-4.5 w-4.5 text-[var(--sage)]" />
+                                  <CheckCircle2 className="h-4 w-4 text-[var(--sage)]" />
                                 ) : isActive ? (
-                                  <BookOpen className="h-4.5 w-4.5 text-[var(--accent)]" />
+                                  <BookOpen className="h-4 w-4 text-[var(--accent)]" />
                                 ) : (
-                                  <Circle className="h-4.5 w-4.5 text-[var(--border-strong)] group-hover:text-[var(--ink-muted)]" />
+                                  <Circle className="h-4 w-4 text-[var(--border-strong)] group-hover:text-[var(--ink-muted)]" />
                                 )}
                               </div>
                             </button>

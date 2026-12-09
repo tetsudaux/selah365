@@ -6,12 +6,10 @@ import {
   CheckCircle2,
   Circle,
   Feather,
-  Flame,
   Gamepad2,
   Layers,
   Library,
   Lock,
-  Shield,
   Sparkles,
 } from 'lucide-react';
 import type { ReviewTab } from '../types';
@@ -22,7 +20,6 @@ import {
 } from '../data/scheduleEngine';
 import { getWeeklyReviewData } from '../data/weeklyReviews';
 import { useApp } from '../context/useApp';
-import { LanguagePill } from '../components/LanguagePill';
 import { StudyFlashcardsPanel } from '../components/StudyFlashcardsPanel';
 import { InteractiveDrillsPanel } from '../components/InteractiveDrillsPanel';
 import { LibraryView } from './LibraryView';
@@ -38,8 +35,6 @@ export function ReviewView() {
     saveWeeklyReview,
     jumpToSession,
     gamification,
-    streak,
-    setStreakDrawerOpen,
   } = useApp();
 
   const defaultWeek =
@@ -101,6 +96,8 @@ export function ReviewView() {
     }))
     .filter((item) => item.text.length > 0);
 
+  const [badgesOpen, setBadgesOpen] = useState(false);
+
   const tabs: Array<{
     id: ReviewTab;
     label: string;
@@ -109,123 +106,87 @@ export function ReviewView() {
   }> = [
     {
       id: 'cards',
-      label: 'Study Cards',
+      label: 'Cards',
       badge: deckStats.dueToday > 0 ? `${deckStats.dueToday}` : undefined,
       icon: Layers,
     },
     {
       id: 'drills',
-      label: 'Interactive Drills',
+      label: 'Drills',
       icon: Gamepad2,
     },
     {
       id: 'weekly',
-      label: 'Weekly Quizzes',
+      label: 'Weekly',
       badge:
         uncompletedReviewWeeks.length > 0
-          ? `${uncompletedReviewWeeks.length} ready`
+          ? `${uncompletedReviewWeeks.length}`
           : undefined,
       icon: Sparkles,
     },
     {
       id: 'library',
-      label: 'Video Library',
+      label: 'Videos',
       icon: Library,
     },
   ];
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header + Mastery Strip */}
+      {/* Minimal Header */}
       <header className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-mono-meta text-xs uppercase tracking-wider text-[var(--accent-strong)] font-semibold">
-              Active Retention &amp; Library Hub
-            </span>
-            <LanguagePill lang="en" label="EN Study · Spaced Recall" />
-          </div>
-          <span className="font-mono-meta text-xs text-[var(--ink-secondary)]">
-            {gamification.unlockedBadgesCount}/{gamification.badges.length} Badges ·{' '}
-            <strong className="text-[var(--accent-strong)]">{gamification.totalXp} XP</strong>
-          </span>
-        </div>
-
-        <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--ink)]">
-            Review &amp; Study Hub
+            Review
           </h1>
-          <p className="text-sm sm:text-[15px] text-[var(--ink-secondary)] prose-editorial mt-1">
-            Retain what you read for life through Leitner flashcards, interactive Spanish↔English
-            matching, Big Story chronology drills, weekly quizzes, and BibleProject videos.
-          </p>
+
+          <button
+            id="review-badges-toggle-btn"
+            type="button"
+            onClick={() => setBadgesOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--bg-subtle)] px-3 py-1 font-mono-meta text-xs text-[var(--ink-secondary)] cursor-pointer"
+          >
+            <Award className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>{gamification.totalXp} XP</span>
+            <span className="opacity-35">·</span>
+            <span>
+              {gamification.unlockedBadgesCount}/{gamification.badges.length} badges
+            </span>
+          </button>
         </div>
 
-        {/* Calm Editorial Mastery & Badges Card */}
-        <div className="editorial-card p-4 sm:p-5 space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div
-                className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent-strong)',
-                }}
-              >
-                <Award className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-serif-editorial text-lg font-medium text-[var(--ink)]">
-                    Level {gamification.rank.level}: {gamification.rank.title}
-                  </span>
-                  <button
-                    id="review-streak-pill-btn"
-                    type="button"
-                    onClick={() => setStreakDrawerOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono-meta text-[11px] font-semibold transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: streak.isActiveToday
-                        ? 'var(--accent-soft)'
-                        : 'var(--bg-subtle)',
-                      borderColor: streak.isActiveToday
-                        ? 'var(--accent-border)'
-                        : 'var(--border)',
-                      color: streak.isActiveToday
-                        ? 'var(--accent-strong)'
-                        : 'var(--ink-secondary)',
-                    }}
-                    title="View Daily Rhythm & Streak Protectors"
-                  >
-                    <Flame className="h-3 w-3" />
-                    <span>{streak.currentStreak}d</span>
-                    <span className="opacity-40">·</span>
-                    <Shield className="h-3 w-3 text-[var(--sage-strong)]" />
-                    <span className="text-[var(--sage-strong)]">
-                      {streak.protectorsAvailable}/{streak.maxProtectors}
-                    </span>
-                  </button>
-                </div>
-                <p className="font-mono-meta text-[11px] text-[var(--ink-secondary)]">
-                  {gamification.totalXp} Mastery XP
-                  {gamification.rank.nextMinXp
-                    ? ` · ${gamification.rank.nextMinXp - gamification.totalXp} XP to next rank`
-                    : ' · Highest rank reached'}
-                </p>
-              </div>
+        {/* Progressive Disclosure: Rank & Badges Drawer */}
+        {badgesOpen && (
+          <div className="editorial-card p-4 space-y-3 animate-fade-in">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[var(--ink)]">
+                Level {gamification.rank.level} · {gamification.rank.title}
+              </span>
+              <span className="font-mono-meta text-[var(--ink-muted)]">
+                {gamification.rank.nextMinXp
+                  ? `${gamification.rank.nextMinXp - gamification.totalXp} XP to next`
+                  : 'Max rank'}
+              </span>
             </div>
-
+            <div className="h-1 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${gamification.progressToNextPct}%`,
+                  backgroundColor: 'var(--accent)',
+                }}
+              />
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {gamification.badges.map((badge) => (
                 <span
                   key={badge.id}
-                  title={`${badge.title}: ${badge.description}`}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors"
+                  title={badge.description}
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
                   style={{
                     backgroundColor: badge.unlocked ? 'var(--sage-soft)' : 'var(--bg)',
                     borderColor: badge.unlocked ? 'var(--sage-border)' : 'var(--border)',
                     color: badge.unlocked ? 'var(--sage-strong)' : 'var(--ink-muted)',
-                    opacity: badge.unlocked ? 1 : 0.7,
                   }}
                 >
                   {badge.unlocked ? (
@@ -238,23 +199,13 @@ export function ReviewView() {
               ))}
             </div>
           </div>
+        )}
 
-          <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${gamification.progressToNextPct}%`,
-                backgroundColor: 'var(--accent)',
-              }}
-            />
-          </div>
-        </div>
-
-        {/* 4 Unified Review & Study Sub-Tabs */}
+        {/* Clean 4-Tab Bar */}
         <div
           role="tablist"
-          aria-label="Review and Study sections"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+          aria-label="Review sections"
+          className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-1"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -267,27 +218,16 @@ export function ReviewView() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setReviewTab(tab.id)}
-                className="flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-medium transition-all cursor-pointer"
-                style={{
-                  backgroundColor: active ? 'var(--surface)' : 'var(--bg-subtle)',
-                  borderColor: active ? 'var(--accent)' : 'var(--border)',
-                  color: active ? 'var(--ink)' : 'var(--ink-secondary)',
-                  boxShadow: active ? 'var(--shadow-card)' : 'none',
-                }}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-medium transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold shadow-xs'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                }`}
               >
-                <Icon
-                  className="h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{tab.label}</span>
                 {tab.badge && (
-                  <span
-                    className="rounded-full px-1.5 py-0.2 font-mono-meta text-[10px] font-semibold"
-                    style={{
-                      backgroundColor: 'var(--sage-soft)',
-                      color: 'var(--sage-strong)',
-                    }}
-                  >
+                  <span className="font-mono-meta text-[10px] text-[var(--sage-strong)]">
                     {tab.badge}
                   </span>
                 )}
