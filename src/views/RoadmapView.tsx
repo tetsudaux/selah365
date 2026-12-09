@@ -19,7 +19,7 @@ import {
   formatSessionSummaryEn,
   formatSessionSummaryEs,
 } from '../data/scheduleEngine';
-import { formatShortDate, getProjectedDateForSession } from '../lib/dateUtils';
+import { formatIsoShortDate } from '../lib/dateUtils';
 import { useApp } from '../context/useApp';
 import { LanguagePill } from '../components/LanguagePill';
 
@@ -148,8 +148,8 @@ export function RoadmapView() {
           The 1-Year Big Story Roadmap
         </h1>
         <p className="text-sm sm:text-[15px] text-[var(--ink-secondary)] prose-editorial">
-          Walk through the Old Testament in coherent chronological-literary movements while reading
-          one New Testament chapter every session and praying through all 150 Psalms.
+          Walk through all 66 books and 1,189 chapters at your own unhurried pace—no ideal dates,
+          no catching up. Every session patiently waits right where you left off.
         </p>
 
         {/* Compact Progress Strip */}
@@ -382,11 +382,7 @@ export function RoadmapView() {
                           const isDone = Boolean(prog?.completed);
                           const isActive = session.sessionNumber === activeSessionNumber;
                           const hasNote = Boolean(prog?.reflectionText?.trim());
-                          const targetDate = getProjectedDateForSession(
-                            state.settings.startDateIso,
-                            session.sessionNumber,
-                            state.settings.graceDaysShifted
-                          );
+                          const doneDateLabel = isDone ? formatIsoShortDate(prog?.completedAt) : null;
 
                           return (
                             <button
@@ -414,11 +410,13 @@ export function RoadmapView() {
                                     S{session.sessionNumber}
                                   </span>
                                   <span className="text-[var(--ink-muted)]">
-                                    W{session.weekNumber}·D{session.dayOfWeek}
+                                    W{session.weekNumber} · Part {session.dayOfWeek}
                                   </span>
-                                  <span className="text-[var(--ink-muted)]">
-                                    ({formatShortDate(targetDate)})
-                                  </span>
+                                  {doneDateLabel && (
+                                    <span className="text-[var(--sage-strong)]">
+                                      · Done {doneDateLabel}
+                                    </span>
+                                  )}
                                   {isActive && (
                                     <span className="rounded px-1.5 py-0.2 bg-[var(--accent-soft)] text-[var(--accent-strong)] font-semibold">
                                       Active

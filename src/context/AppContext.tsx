@@ -12,7 +12,7 @@ import type {
 } from '../types';
 import { SCHEDULE_260, getSessionByNumber, getSessionsForWeek } from '../data/scheduleEngine';
 import { BUILTIN_STUDY_CARDS } from '../data/studyDeck';
-import { getGraceDriftDays, getTodayIso } from '../lib/dateUtils';
+import { getTodayIso } from '../lib/dateUtils';
 import {
   clearRuntimeFirebaseConfig,
   getActiveFirebaseConfig,
@@ -38,6 +38,7 @@ import {
   getEmptySessionProgress,
   storageRepository,
 } from '../lib/storage';
+import { computeStreakSummary, recordDailyActivity } from '../lib/streakEngine';
 import { AppContext, type AppContextValue } from './useApp';
 
 const VALID_ROUTES: NavRoute[] = ['today', 'review', 'reflect', 'roadmap', 'settings'];
@@ -77,7 +78,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [route, setRoute] = useState<NavRoute>(initialLoc.route);
   const [reviewTab, setReviewTab] = useState<ReviewTab>(initialLoc.reviewTab);
   const [reflectCardId, setReflectCardId] = useState<string | null>(null);
-  const [graceDrawerOpen, setGraceDrawerOpen] = useState(false);
+  const [streakDrawerOpen, setStreakDrawerOpen] = useState(false);
+  const [todayIso, setTodayIso] = useState<string>(() => getTodayIso());
+
+  // Refresh local calendar day automatically if the PWA stays open past midnight
+  useEffect(() => {
+    const syncToday = () => {
+      const latest = getTodayIso();
+      setTodayIso((prev) => (prev === latest ? prev : latest));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncToday();
+    };
+    window.addEventListener('focus', syncToday);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', syncToday);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   // Firebase Google Auth & Firestore Cloud Sync state
   const [fbMeta, setFbMeta] = useState<{
@@ -306,6 +325,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             checkedChapterKeys: nextKeys,
           },
         },
+        activityLog: exists
+          ? prev.activityLog
+          : recordDailyActivity(prev.activityLog, 'chapter', getTodayIso()),
       };
     });
   }, []);
@@ -315,6 +337,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const allKeys = session.allChapters.map((c) => c.key);
     setState((prev) => {
       const current = prev.sessions[sessionNum] ?? getEmptySessionProgress();
+      const hasUnchecked = allKeys.some((k) => !current.checkedChapterKeys.includes(k));
       return {
         ...prev,
         sessions: {
@@ -324,6 +347,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             checkedChapterKeys: allKeys,
           },
         },
+        activityLog: hasUnchecked
+          ? recordDailyActivity(prev.activityLog, 'chapter', getTodayIso())
+          : prev.activityLog,
       };
     });
   }, []);
@@ -342,6 +368,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               quizCorrect: isCorrect,
             },
           },
+          activityLog: recordDailyActivity(prev.activityLog, 'quiz', getTodayIso()),
         };
       });
     },
@@ -351,6 +378,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const saveReflection = useCallback((sessionNum: number, text: string) => {
     setState((prev) => {
       const current = prev.sessions[sessionNum] ?? getEmptySessionProgress();
+      const today = getTodayIso();
+      const shouldRecordReflection =
+        text.trim().length >= 3 && !prev.activityLog[today]?.types.includes('reflection');
       return {
         ...prev,
         sessions: {
@@ -360,6 +390,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             reflectionText: text,
           },
         },
+        activityLog: shouldRecordReflection
+          ? recordDailyActivity(prev.activityLog, 'reflection', today)
+          : prev.activityLog,
       };
     });
   }, []);
@@ -397,6 +430,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             checkedChapterKeys: Array.from(new Set([...current.checkedChapterKeys, ...allKeys])),
           },
         },
+        activityLog: recordDailyActivity(prev.activityLog, 'session', getTodayIso()),
       };
     });
   }, []);
@@ -442,6 +476,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         watchedVideoIds: exists
           ? prev.watchedVideoIds.filter((id) => id !== videoId)
           : [...prev.watchedVideoIds, videoId],
+        activityLog: exists
+          ? prev.activityLog
+          : recordDailyActivity(prev.activityLog, 'video', getTodayIso()),
       };
     });
   }, []);
@@ -468,6 +505,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev.weeklyReviews,
         [weekNumber]: progress,
       },
+      activityLog: progress.completed
+        ? recordDailyActivity(prev.activityLog, 'weekly_review', getTodayIso())
+        : prev.activityLog,
     }));
   }, []);
 
@@ -483,6 +523,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           [cardId]: nextState,
         },
         bonusXp: prev.bonusXp + xpEarned,
+        activityLog: recordDailyActivity(prev.activityLog, 'flashcard', getTodayIso()),
       };
     });
     return previewXp;
@@ -534,6 +575,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       drillsCompletedCount: prev.drillsCompletedCount + 1,
       bonusXp: prev.bonusXp + Math.max(0, xpBonus),
+      activityLog: recordDailyActivity(prev.activityLog, 'drill', getTodayIso()),
     }));
   }, []);
 
@@ -567,6 +609,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         prayers: [entry, ...prev.prayers],
+        activityLog: recordDailyActivity(prev.activityLog, 'prayer', getTodayIso()),
       }));
     },
     []
@@ -604,9 +647,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       prayerText: string;
       sourceKind?: 'today' | 'review';
     }) => {
+      const today = getTodayIso();
       const log = {
         id: `lectio-${Date.now()}`,
-        dateIso: getTodayIso(),
+        dateIso: today,
         sessionNumber: input.sessionNumber,
         passageRef: input.passageRef.trim(),
         anchorWord: input.anchorWord.trim(),
@@ -617,6 +661,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         lectioLogs: [log, ...prev.lectioLogs],
+        activityLog: recordDailyActivity(prev.activityLog, 'meditation', today),
       }));
     },
     []
@@ -649,6 +694,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     weeklyReviews: stateWeeklyReviews,
     customCards: stateCustomCards,
     cardMastery: stateCardMastery,
+    activityLog: stateActivityLog,
   } = state;
 
   const allStudyCards = useMemo(
@@ -657,8 +703,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deckStats = useMemo(
-    () => computeDeckStats(allStudyCards, stateCardMastery),
-    [allStudyCards, stateCardMastery]
+    () => computeDeckStats(allStudyCards, stateCardMastery, todayIso),
+    [allStudyCards, stateCardMastery, todayIso]
+  );
+
+  const streak = useMemo(
+    () => computeStreakSummary(stateActivityLog, todayIso),
+    [stateActivityLog, todayIso]
   );
 
   const {
@@ -716,64 +767,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [stateSessions, stateWeeklyReviews]);
 
   const gamification = useMemo(
-    () => computeGamificationSummary(state, completedSessionsCount, completedChaptersCount),
-    [state, completedSessionsCount, completedChaptersCount]
-  );
-
-  const graceDriftDays = useMemo(
     () =>
-      getGraceDriftDays(
-        state.settings.startDateIso,
-        nextUncompletedSessionNumber,
-        state.settings.graceDaysShifted
+      computeGamificationSummary(
+        state,
+        completedSessionsCount,
+        completedChaptersCount,
+        streak.bestStreak,
+        streak.totalActiveDays
       ),
-    [state.settings.startDateIso, nextUncompletedSessionNumber, state.settings.graceDaysShifted]
+    [state, completedSessionsCount, completedChaptersCount, streak.bestStreak, streak.totalActiveDays]
   );
-
-  const recalibrateScheduleToToday = useCallback(() => {
-    const index = Math.max(0, nextUncompletedSessionNumber - 1);
-    const weekOffset = Math.floor(index / 5);
-    const dayInWeek = index % 5;
-    const baseOffset = weekOffset * 7 + dayInWeek;
-
-    const today = new Date();
-    const startParts = state.settings.startDateIso.split('-').map(Number);
-    const startDate = new Date(startParts[0], (startParts[1] || 1) - 1, startParts[2] || 1);
-    const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const diffDays = Math.round(
-      (todayMidnight.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    const neededGraceShift = Math.max(0, diffDays - baseOffset);
-
-    if (diffDays < baseOffset) {
-      setState((prev) => ({
-        ...prev,
-        settings: {
-          ...prev.settings,
-          startDateIso: getTodayIso(),
-          graceDaysShifted: 0,
-        },
-      }));
-    } else {
-      setState((prev) => ({
-        ...prev,
-        settings: {
-          ...prev.settings,
-          graceDaysShifted: neededGraceShift,
-        },
-      }));
-    }
-  }, [nextUncompletedSessionNumber, state.settings.startDateIso]);
-
-  const shiftScheduleByDays = useCallback((days: number) => {
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        graceDaysShifted: Math.max(0, prev.settings.graceDaysShifted + days),
-      },
-    }));
-  }, []);
 
   const exportBackupJson = useCallback(() => {
     return storageRepository.exportJson(state);
@@ -925,19 +928,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearFirebaseRuntime,
     updateSettings,
     toggleTheme,
-    recalibrateScheduleToToday,
-    shiftScheduleByDays,
     exportBackupJson,
     importBackupJson,
     resetAllProgress,
-    graceDrawerOpen,
-    setGraceDrawerOpen,
+    streakDrawerOpen,
+    setStreakDrawerOpen,
+    streak,
     completedSessionsCount,
     completedChaptersCount,
     nextUncompletedSessionNumber,
     unlockedReviewWeeks,
     uncompletedReviewWeeks,
-    graceDriftDays,
     gamification,
   };
 

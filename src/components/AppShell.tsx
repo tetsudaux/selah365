@@ -5,16 +5,17 @@ import {
   Cloud,
   Compass,
   Feather,
-  HeartHandshake,
+  Flame,
   Layers,
   Moon,
   Settings,
+  Shield,
   Sun,
 } from 'lucide-react';
 import type { NavRoute } from '../types';
 import { useApp } from '../context/useApp';
 import { ProgressRing } from './ProgressRing';
-import { GraceReschedulerDrawer } from './GraceReschedulerDrawer';
+import { StreakDrawer } from './StreakDrawer';
 
 interface PillarNavItem {
   route: NavRoute;
@@ -73,7 +74,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     cloudStatus,
     firebaseConfigSource,
     signInWithGoogle,
-    setGraceDrawerOpen,
+    streak,
+    setStreakDrawerOpen,
   } = useApp();
 
   const isDark = state.settings.theme === 'dark';
@@ -262,14 +264,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
+          {/* Zero-Guilt Daily Rhythm & Streak Protectors Trigger */}
           <button
-            id="desktop-grace-recalibrate-btn"
+            id="desktop-streak-btn"
             type="button"
-            onClick={() => setGraceDrawerOpen(true)}
-            className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--bg-subtle)] px-3 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+            onClick={() => setStreakDrawerOpen(true)}
+            className="w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors cursor-pointer"
+            style={{
+              backgroundColor: streak.isActiveToday ? 'var(--accent-soft)' : 'var(--surface)',
+              borderColor: streak.isActiveToday ? 'var(--accent-border)' : 'var(--border)',
+            }}
+            title="Open Daily Rhythm & Streak Protectors"
           >
-            <HeartHandshake className="h-3.5 w-3.5 text-[var(--sage)]" />
-            Fell behind? Recalibrate
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <Flame
+                className="h-3.5 w-3.5 shrink-0"
+                style={{
+                  color: streak.isActiveToday ? 'var(--accent-strong)' : 'var(--accent)',
+                }}
+              />
+              <span className="font-semibold text-[var(--ink)] truncate">
+                {streak.currentStreak > 0
+                  ? `${streak.currentStreak}-day streak`
+                  : 'Start rhythm'}
+              </span>
+            </span>
+
+            <span className="inline-flex items-center gap-1 font-mono-meta text-[10px] font-semibold text-[var(--sage-strong)] shrink-0">
+              <Shield className="h-3 w-3" />
+              {streak.protectorsAvailable}/{streak.maxProtectors}
+            </span>
           </button>
 
           {/* Google Account / Cloud Sync Quick Button */}
@@ -345,21 +369,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Cloud className="h-4 w-4" />
             </button>
 
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-mono-meta font-semibold text-[var(--accent-strong)]">
-              <Award className="h-3 w-3" />
-              {gamification.totalXp} XP
-            </span>
-
             <button
-              id="mobile-grace-recalibrate-btn"
+              id="mobile-streak-btn"
               type="button"
-              onClick={() => setGraceDrawerOpen(true)}
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-mono-meta text-[var(--ink-secondary)] cursor-pointer"
-              aria-label="Open Grace Recalibration"
+              onClick={() => setStreakDrawerOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-mono-meta font-semibold cursor-pointer"
+              style={{
+                backgroundColor: streak.isActiveToday ? 'var(--accent-soft)' : 'var(--bg)',
+                borderColor: streak.isActiveToday ? 'var(--accent-border)' : 'var(--border)',
+                color: streak.isActiveToday ? 'var(--accent-strong)' : 'var(--ink)',
+              }}
+              aria-label="Open Daily Rhythm and Streak Protectors"
             >
-              <HeartHandshake className="h-3.5 w-3.5 text-[var(--sage)]" />
-              <span>{completedSessionsCount}/260</span>
+              <Flame className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>{streak.currentStreak}</span>
+              <span className="opacity-35">·</span>
+              <Shield className="h-3 w-3 text-[var(--sage-strong)]" />
+              <span className="text-[var(--sage-strong)]">{streak.protectorsAvailable}</span>
             </button>
+
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-mono-meta font-medium text-[var(--ink-secondary)]">
+              <Award className="h-3 w-3 text-[var(--accent)]" />
+              {gamification.totalXp}
+            </span>
 
             <button
               id="mobile-theme-toggle"
@@ -427,7 +459,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      <GraceReschedulerDrawer />
+      <StreakDrawer />
     </div>
   );
 }

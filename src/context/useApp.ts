@@ -6,6 +6,7 @@ import type {
   ReviewTab,
   SelahStorageState,
   SessionUserProgress,
+  StreakSummary,
   StudyCard,
   UserSettings,
   WeeklyReviewProgress,
@@ -85,20 +86,19 @@ export interface AppContextValue {
   // Settings & Portable State
   updateSettings: (partial: Partial<UserSettings>) => void;
   toggleTheme: () => void;
-  recalibrateScheduleToToday: () => void;
-  shiftScheduleByDays: (days: number) => void;
   exportBackupJson: () => string;
   importBackupJson: (rawJson: string) => { ok: true } | { ok: false; error: string };
   resetAllProgress: () => void;
-  graceDrawerOpen: boolean;
-  setGraceDrawerOpen: (open: boolean) => void;
+  // Zero-Guilt Streak & Rhythm Drawer
+  streakDrawerOpen: boolean;
+  setStreakDrawerOpen: (open: boolean) => void;
+  streak: StreakSummary;
   // Derived Progress & Calm Gamification
   completedSessionsCount: number;
   completedChaptersCount: number;
   nextUncompletedSessionNumber: number;
   unlockedReviewWeeks: number[];
   uncompletedReviewWeeks: number[];
-  graceDriftDays: number;
   gamification: GamificationSummary;
 }
 

@@ -1,8 +1,10 @@
 /**
- * Grace-aware 5-day/week (Mon-Fri) schedule date helpers.
- * Never punishes missed days—recalibration shifts target dates smoothly forward
- * while preserving every completed session and journal note.
+ * DST-safe local calendar date utilities for Selah365.
+ * Used exclusively for real user activity dates, spaced repetition intervals,
+ * and displaying actual completion timestamps—never for guilt-inducing target deadlines.
  */
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function getTodayIso(): string {
   const now = new Date();
@@ -10,6 +12,10 @@ export function getTodayIso(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function isValidIsoDate(iso: string): boolean {
+  return ISO_DATE_RE.test(iso);
 }
 
 export function parseIsoDate(iso: string): Date {
@@ -25,28 +31,37 @@ export function formatIsoDate(date: Date): string {
 }
 
 export function addDays(iso: string, days: number): string {
-  const date = parseIsoDate(iso);
-  date.setDate(date.getDate() + days);
-  return formatIsoDate(date);
+  const [y, m, d] = iso.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + days));
+  const yy = utc.getUTCFullYear();
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(utc.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
 }
 
 /**
- * Projects the target calendar date for a given 1-based sessionNumber (1..260),
- * following a 5-days-on / 2-grace-days-off weekly rhythm plus any grace shifts.
+ * Exact integer calendar-day difference (toIso - fromIso) using UTC midnight
+ * so Daylight Saving Time transitions never introduce off-by-one errors.
  */
-export function getProjectedDateForSession(
-  startDateIso: string,
-  sessionNumber: number,
-  graceDaysShifted = 0
-): Date {
-  const index = Math.max(0, sessionNumber - 1);
-  const weekOffset = Math.floor(index / 5);
-  const dayInWeek = index % 5;
-  // Each week spans 7 calendar days (5 active reading days + 2 grace/review days)
-  const totalCalendarDays = weekOffset * 7 + dayInWeek + graceDaysShifted;
-  const date = parseIsoDate(startDateIso);
-  date.setDate(date.getDate() + totalCalendarDays);
-  return date;
+export function diffCalendarDays(fromIso: string, toIso: string): number {
+  const [fy, fm, fd] = fromIso.split('-').map(Number);
+  const [ty, tm, td] = toIso.split('-').map(Number);
+  const fromUtc = Date.UTC(fy, (fm || 1) - 1, fd || 1);
+  const toUtc = Date.UTC(ty, (tm || 1) - 1, td || 1);
+  return Math.round((toUtc - fromUtc) / 86_400_000);
+}
+
+/**
+ * Converts an ISO timestamp (e.g. "2026-12-08T23:10:04Z") or plain "YYYY-MM-DD"
+ * into the user's local calendar date "YYYY-MM-DD".
+ */
+export function toLocalIsoDate(isoOrTimestamp: string | undefined): string | null {
+  if (!isoOrTimestamp || typeof isoOrTimestamp !== 'string') return null;
+  const trimmed = isoOrTimestamp.trim();
+  if (ISO_DATE_RE.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return formatIsoDate(parsed);
 }
 
 export function formatShortDate(date: Date): string {
@@ -56,6 +71,12 @@ export function formatShortDate(date: Date): string {
   });
 }
 
+export function formatIsoShortDate(isoOrTimestamp: string | undefined): string | null {
+  const localIso = toLocalIsoDate(isoOrTimestamp);
+  if (!localIso) return null;
+  return formatShortDate(parseIsoDate(localIso));
+}
+
 export function formatLongDate(date: Date): string {
   return date.toLocaleDateString('en-US', {
     weekday: 'short',
@@ -63,24 +84,4 @@ export function formatLongDate(date: Date): string {
     day: 'numeric',
     year: 'numeric',
   });
-}
-
-/**
- * Computes how many calendar days a user's next active session is behind today,
- * returning 0 when on pace or ahead. Used gently in the Grace Rescheduler.
- */
-export function getGraceDriftDays(
-  startDateIso: string,
-  nextSessionNumber: number,
-  graceDaysShifted: number
-): number {
-  const projected = getProjectedDateForSession(
-    startDateIso,
-    nextSessionNumber,
-    graceDaysShifted
-  );
-  const today = parseIsoDate(getTodayIso());
-  const diffMs = today.getTime() - projected.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  return Math.max(0, diffDays);
 }

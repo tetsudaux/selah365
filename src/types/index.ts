@@ -236,11 +236,57 @@ export interface WeeklyReviewProgress {
   score: number;
 }
 
+// === ZERO-GUILT STREAK & DAILY ACTIVITY RHYTHM ===
+export type ActivityType =
+  | 'chapter'
+  | 'session'
+  | 'quiz'
+  | 'reflection'
+  | 'video'
+  | 'flashcard'
+  | 'drill'
+  | 'weekly_review'
+  | 'prayer'
+  | 'meditation';
+
+export interface DailyActivityRecord {
+  dateIso: string; // YYYY-MM-DD (local calendar date)
+  count: number;
+  types: ActivityType[];
+}
+
+export type StreakDayState = 'active' | 'protected' | 'rest' | 'today_open';
+
+export interface StreakDaySnapshot {
+  dateIso: string;
+  dayShort: string;
+  dayNum: number;
+  isToday: boolean;
+  state: StreakDayState;
+  activityCount: number;
+  activityTypes: ActivityType[];
+}
+
+export type StreakStatus = 'ready' | 'active_today' | 'pending_today' | 'protected' | 'rested';
+
+export interface StreakSummary {
+  currentStreak: number;
+  bestStreak: number;
+  totalActiveDays: number;
+  isActiveToday: boolean;
+  todayActivityCount: number;
+  todayActivityTypes: ActivityType[];
+  protectorsAvailable: number;
+  maxProtectors: number;
+  protectedDaysInCurrentStreak: number;
+  daysUntilNextProtector: number;
+  status: StreakStatus;
+  recentDays: StreakDaySnapshot[];
+}
+
 export interface UserSettings {
   theme: ThemeMode;
   readerMode: ReaderMode;
-  startDateIso: string;
-  graceDaysShifted: number;
   preferredDeepLink: 'youversion' | 'biblegateway';
   apiBibleKey: string;
   apiBibleVersionId: string;
@@ -264,4 +310,6 @@ export interface SelahStorageState {
   lectioLogs: LectioSessionLog[];
   drillsCompletedCount: number;
   bonusXp: number;
+  // v3 Event-Sourced Zero-Guilt Streak Activity Log
+  activityLog: Record<string, DailyActivityRecord>;
 }

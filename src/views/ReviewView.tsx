@@ -6,10 +6,12 @@ import {
   CheckCircle2,
   Circle,
   Feather,
+  Flame,
   Gamepad2,
   Layers,
   Library,
   Lock,
+  Shield,
   Sparkles,
 } from 'lucide-react';
 import type { ReviewTab } from '../types';
@@ -36,6 +38,8 @@ export function ReviewView() {
     saveWeeklyReview,
     jumpToSession,
     gamification,
+    streak,
+    setStreakDrawerOpen,
   } = useApp();
 
   const defaultWeek =
@@ -171,10 +175,36 @@ export function ReviewView() {
                 <Award className="h-5 w-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-serif-editorial text-lg font-medium text-[var(--ink)]">
                     Level {gamification.rank.level}: {gamification.rank.title}
                   </span>
+                  <button
+                    id="review-streak-pill-btn"
+                    type="button"
+                    onClick={() => setStreakDrawerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono-meta text-[11px] font-semibold transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: streak.isActiveToday
+                        ? 'var(--accent-soft)'
+                        : 'var(--bg-subtle)',
+                      borderColor: streak.isActiveToday
+                        ? 'var(--accent-border)'
+                        : 'var(--border)',
+                      color: streak.isActiveToday
+                        ? 'var(--accent-strong)'
+                        : 'var(--ink-secondary)',
+                    }}
+                    title="View Daily Rhythm & Streak Protectors"
+                  >
+                    <Flame className="h-3 w-3" />
+                    <span>{streak.currentStreak}d</span>
+                    <span className="opacity-40">·</span>
+                    <Shield className="h-3 w-3 text-[var(--sage-strong)]" />
+                    <span className="text-[var(--sage-strong)]">
+                      {streak.protectorsAvailable}/{streak.maxProtectors}
+                    </span>
+                  </button>
                 </div>
                 <p className="font-mono-meta text-[11px] text-[var(--ink-secondary)]">
                   {gamification.totalXp} Mastery XP

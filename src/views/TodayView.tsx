@@ -14,8 +14,10 @@ import {
   Compass,
   Eye,
   Feather,
+  Flame,
   Heart,
   Lightbulb,
+  Shield,
   Sparkles,
 } from 'lucide-react';
 import type { ReaderMode } from '../types';
@@ -28,7 +30,7 @@ import {
 } from '../data/scheduleEngine';
 import { getVideosForSession } from '../data/bibleProjectRegistry';
 import { getStudyGuideForSession } from '../data/studyGuides';
-import { formatShortDate, getProjectedDateForSession } from '../lib/dateUtils';
+import { formatIsoShortDate } from '../lib/dateUtils';
 import { useApp } from '../context/useApp';
 import { LanguagePill } from '../components/LanguagePill';
 import { BibleProjectCard } from '../components/BibleProjectCard';
@@ -47,14 +49,6 @@ const STEPS: Array<{ num: RitualStep; label: string; short: string; lang: 'en' |
   { num: 4, label: 'Complete', short: 'Done', lang: 'en' },
 ];
 
-const DAY_NAMES: Record<number, string> = {
-  1: 'Day 1 · Mon',
-  2: 'Day 2 · Tue',
-  3: 'Day 3 · Wed',
-  4: 'Day 4 · Thu',
-  5: 'Day 5 · Fri',
-};
-
 export function TodayView() {
   const {
     state,
@@ -71,6 +65,8 @@ export function TodayView() {
     updateSettings,
     completedSessionsCount,
     completedChaptersCount,
+    streak,
+    setStreakDrawerOpen,
     navigate,
   } = useApp();
 
@@ -91,11 +87,9 @@ export function TodayView() {
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [justSavedNote, setJustSavedNote] = useState(false);
 
-  const projectedDate = getProjectedDateForSession(
-    state.settings.startDateIso,
-    session.sessionNumber,
-    state.settings.graceDaysShifted
-  );
+  const completedDateLabel = progress.completed
+    ? formatIsoShortDate(progress.completedAt)
+    : null;
 
   const allChaptersChecked = session.allChapters.every((ch) =>
     progress.checkedChapterKeys.includes(ch.key)
@@ -151,7 +145,7 @@ export function TodayView() {
             </span>
             <span className="text-[var(--border-strong)]">•</span>
             <span className="font-mono-meta text-xs text-[var(--ink-muted)]">
-              {DAY_NAMES[session.dayOfWeek]} ({formatShortDate(projectedDate)})
+              Part {session.dayOfWeek} of 5
             </span>
           </div>
 
@@ -189,6 +183,36 @@ export function TodayView() {
             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-1 font-mono-meta text-[11px] text-[var(--ink-secondary)]">
               <Clock className="h-3 w-3" />~{session.estimatedMinutes} min
             </span>
+            <button
+              id="today-streak-badge-btn"
+              type="button"
+              onClick={() => setStreakDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono-meta text-[11px] font-medium transition-colors cursor-pointer"
+              style={{
+                backgroundColor: streak.isActiveToday
+                  ? 'var(--accent-soft)'
+                  : 'var(--surface)',
+                borderColor: streak.isActiveToday
+                  ? 'var(--accent-border)'
+                  : 'var(--border)',
+                color: streak.isActiveToday
+                  ? 'var(--accent-strong)'
+                  : 'var(--ink-secondary)',
+              }}
+              title="Open Daily Rhythm & Streak Protectors"
+            >
+              <Flame className="h-3 w-3 text-[var(--accent)]" />
+              <span>
+                {streak.currentStreak > 0
+                  ? `${streak.currentStreak}d streak`
+                  : 'Start rhythm'}
+              </span>
+              <span className="opacity-40">·</span>
+              <Shield className="h-3 w-3 text-[var(--sage-strong)]" />
+              <span className="text-[var(--sage-strong)]">
+                {streak.protectorsAvailable}/{streak.maxProtectors}
+              </span>
+            </button>
             {progress.completed && (
               <span
                 className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono-meta text-[11px] font-medium border"
@@ -199,7 +223,7 @@ export function TodayView() {
                 }}
               >
                 <CheckCircle2 className="h-3 w-3" />
-                Completed
+                {completedDateLabel ? `Completed ${completedDateLabel}` : 'Completed'}
               </span>
             )}
           </div>
@@ -793,7 +817,7 @@ export function TodayView() {
               </p>
             </div>
 
-            <div className="flex justify-center pt-1">
+            <div className="flex flex-wrap justify-center items-center gap-3 pt-1">
               <div className="editorial-card-subtle px-5 py-4">
                 <ProgressRing
                   completedSessions={completedSessionsCount}
@@ -802,6 +826,23 @@ export function TodayView() {
                   strokeWidth={5}
                 />
               </div>
+              <button
+                type="button"
+                onClick={() => setStreakDrawerOpen(true)}
+                className="editorial-card-subtle px-5 py-4 text-left hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-1.5 font-mono-meta text-[11px] font-semibold text-[var(--accent-strong)]">
+                  <Flame className="h-4 w-4" />
+                  {streak.currentStreak}-Day Rhythm Active
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 font-mono-meta text-xs text-[var(--sage-strong)]">
+                  <Shield className="h-3.5 w-3.5" />
+                  {streak.protectorsAvailable}/{streak.maxProtectors} Streak Protectors Ready
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                  Tap to view 7-day rhythm →
+                </div>
+              </button>
             </div>
 
             {/* Connect into the other 2 Daily Practice Pillars */}

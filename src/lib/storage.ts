@@ -1,5 +1,7 @@
 import type {
+  ActivityType,
   CardMasteryState,
+  DailyActivityRecord,
   LectioSessionLog,
   PrayerEntry,
   SelahStorageState,
@@ -8,11 +10,12 @@ import type {
   UserSettings,
   WeeklyReviewProgress,
 } from '../types';
-import { getTodayIso } from './dateUtils';
+import { getTodayIso, isValidIsoDate } from './dateUtils';
 import { DEFAULT_API_BIBLE_SPANISH_ID } from './rvr60Links';
+import { hydrateActivityLogFromLegacyState, VALID_ACTIVITY_TYPES } from './streakEngine';
 
 export const STORAGE_KEY = 'selah365_state_v1';
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface StorageRepository {
   load(): SelahStorageState;
@@ -26,8 +29,6 @@ export function createDefaultSettings(): UserSettings {
   return {
     theme: 'light',
     readerMode: 'deep_link',
-    startDateIso: getTodayIso(),
-    graceDaysShifted: 0,
     preferredDeepLink: 'youversion',
     apiBibleKey: '',
     apiBibleVersionId: DEFAULT_API_BIBLE_SPANISH_ID,
@@ -52,6 +53,7 @@ export function createDefaultState(): SelahStorageState {
     lectioLogs: [],
     drillsCompletedCount: 0,
     bonusXp: 0,
+    activityLog: {},
   };
 }
 
@@ -74,8 +76,6 @@ function normalizeState(raw: unknown): SelahStorageState {
   const settingsObj = (obj.settings ?? {}) as Partial<UserSettings>;
 
   const mergedSettings: UserSettings = {
-    ...defaults.settings,
-    ...settingsObj,
     theme: settingsObj.theme === 'dark' ? 'dark' : 'light',
     readerMode:
       settingsObj.readerMode === 'physical' || settingsObj.readerMode === 'api_bible'
@@ -83,10 +83,16 @@ function normalizeState(raw: unknown): SelahStorageState {
         : 'deep_link',
     preferredDeepLink:
       settingsObj.preferredDeepLink === 'biblegateway' ? 'biblegateway' : 'youversion',
-    graceDaysShifted:
-      typeof settingsObj.graceDaysShifted === 'number' && Number.isFinite(settingsObj.graceDaysShifted)
-        ? Math.max(0, Math.round(settingsObj.graceDaysShifted))
-        : 0,
+    apiBibleKey: typeof settingsObj.apiBibleKey === 'string' ? settingsObj.apiBibleKey : '',
+    apiBibleVersionId:
+      typeof settingsObj.apiBibleVersionId === 'string' && settingsObj.apiBibleVersionId.trim()
+        ? settingsObj.apiBibleVersionId
+        : DEFAULT_API_BIBLE_SPANISH_ID,
+    geminiApiKey: typeof settingsObj.geminiApiKey === 'string' ? settingsObj.geminiApiKey : '',
+    showBilingualPills:
+      typeof settingsObj.showBilingualPills === 'boolean'
+        ? settingsObj.showBilingualPills
+        : true,
   };
 
   const activeSession =
@@ -189,6 +195,44 @@ function normalizeState(raw: unknown): SelahStorageState {
       )
     : [];
 
+  // Normalize v3 activityLog (or seamlessly hydrate from legacy v1/v2 timestamps on upgrade)
+  let activityLog: Record<string, DailyActivityRecord> = {};
+  if (obj.activityLog && typeof obj.activityLog === 'object') {
+    for (const [dateIso, rawRec] of Object.entries(obj.activityLog)) {
+      if (!isValidIsoDate(dateIso) || !rawRec || typeof rawRec !== 'object') continue;
+      const rec = rawRec as Partial<DailyActivityRecord>;
+      const types = Array.isArray(rec.types)
+        ? Array.from(
+            new Set(
+              rec.types.filter(
+                (t): t is ActivityType =>
+                  typeof t === 'string' && VALID_ACTIVITY_TYPES.has(t as ActivityType)
+              )
+            )
+          )
+        : [];
+      const count =
+        typeof rec.count === 'number' && Number.isFinite(rec.count)
+          ? Math.max(0, Math.round(rec.count))
+          : types.length;
+      if (count > 0) {
+        activityLog[dateIso] = {
+          dateIso,
+          count,
+          types: types.length > 0 ? types : ['session'],
+        };
+      }
+    }
+  } else {
+    activityLog = hydrateActivityLogFromLegacyState({
+      sessions,
+      cardMastery,
+      prayers,
+      lectioLogs,
+      weeklyReviews,
+    });
+  }
+
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : new Date().toISOString(),
@@ -205,6 +249,7 @@ function normalizeState(raw: unknown): SelahStorageState {
     drillsCompletedCount:
       typeof obj.drillsCompletedCount === 'number' ? Math.max(0, obj.drillsCompletedCount) : 0,
     bonusXp: typeof obj.bonusXp === 'number' ? Math.max(0, obj.bonusXp) : 0,
+    activityLog,
   };
 }
 

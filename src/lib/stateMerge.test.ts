@@ -30,6 +30,11 @@ describe('Selah365 Multi-Device Cloud State Merge & Firebase Config Parser', () 
       lastReviewedAt: '2026-12-08T09:30:00.000Z',
     };
     phone.settings.geminiApiKey = 'local-secret-gemini';
+    phone.activityLog['2026-12-08'] = {
+      dateIso: '2026-12-08',
+      count: 1,
+      types: ['flashcard'],
+    };
 
     const desktop = createDefaultState();
     desktop.updatedAt = '2026-12-08T12:00:00.000Z';
@@ -65,6 +70,16 @@ describe('Selah365 Multi-Device Cloud State Merge & Firebase Config Parser', () 
       lastReviewedAt: '2026-12-08T11:40:00.000Z',
     };
     desktop.watchedVideoIds = ['book-genesis'];
+    desktop.activityLog['2026-12-07'] = {
+      dateIso: '2026-12-07',
+      count: 2,
+      types: ['chapter', 'session'],
+    };
+    desktop.activityLog['2026-12-08'] = {
+      dateIso: '2026-12-08',
+      count: 1,
+      types: ['prayer'],
+    };
 
     const merged = mergeSelahStates(phone, desktop);
 
@@ -77,6 +92,10 @@ describe('Selah365 Multi-Device Cloud State Merge & Firebase Config Parser', () 
     expect(merged.cardMastery['vocab-pacto']?.box).toBe(3);
     expect(merged.watchedVideoIds).toContain('book-genesis');
     expect(merged.settings.geminiApiKey).toBe('local-secret-gemini');
+    expect(merged.activityLog['2026-12-07']?.types).toEqual(['chapter', 'session']);
+    expect(merged.activityLog['2026-12-08']?.types).toEqual(
+      expect.arrayContaining(['flashcard', 'prayer'])
+    );
 
     const cloudPayload = stripLocalSecretsForCloud(merged);
     expect(cloudPayload.settings.geminiApiKey).toBe('');

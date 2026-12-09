@@ -4,18 +4,17 @@ import {
   Check,
   Copy,
   Download,
-  HeartHandshake,
+  Flame,
   KeyRound,
   Moon,
-  RefreshCw,
   RotateCcw,
+  Shield,
   ShieldCheck,
   Sun,
   Upload,
 } from 'lucide-react';
 import type { ReaderMode } from '../types';
 import { SCHEDULE_INTEGRITY } from '../data/scheduleEngine';
-import { formatLongDate, getProjectedDateForSession } from '../lib/dateUtils';
 import { DEFAULT_API_BIBLE_SPANISH_ID } from '../lib/rvr60Links';
 import { useApp } from '../context/useApp';
 import { CloudSyncCard } from '../components/CloudSyncCard';
@@ -24,9 +23,8 @@ export function SettingsView() {
   const {
     state,
     updateSettings,
-    nextUncompletedSessionNumber,
-    recalibrateScheduleToToday,
-    shiftScheduleByDays,
+    streak,
+    setStreakDrawerOpen,
     exportBackupJson,
     importBackupJson,
     resetAllProgress,
@@ -40,12 +38,6 @@ export function SettingsView() {
   } | null>(null);
   const [copiedBackup, setCopiedBackup] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-
-  const projectedFinish = getProjectedDateForSession(
-    state.settings.startDateIso,
-    260,
-    state.settings.graceDaysShifted
-  );
 
   const handleDownloadJson = () => {
     const json = exportBackupJson();
@@ -320,77 +312,72 @@ export function SettingsView() {
         </div>
       </section>
 
-      {/* 3. Grace Rescheduler */}
+      {/* 3. Self-Paced Rhythm & Streak Protectors (Zero Ideal Dates) */}
       <section className="editorial-card p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <HeartHandshake className="h-5 w-5 text-[var(--sage)]" />
-          <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
-            Grace Schedule &amp; Recalibration
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label
-              htmlFor="settings-start-date"
-              className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
-            >
-              Plan Start Date
-            </label>
-            <input
-              id="settings-start-date"
-              type="date"
-              value={state.settings.startDateIso}
-              onChange={(e) => {
-                if (e.target.value) {
-                  updateSettings({ startDateIso: e.target.value, graceDaysShifted: 0 });
-                }
-              }}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm font-mono-meta text-[var(--ink)]"
-            />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Flame className="h-5 w-5 text-[var(--accent)]" />
+            <h2 className="font-serif-editorial text-xl font-medium text-[var(--ink)]">
+              Self-Paced Rhythm &amp; Streak Protectors
+            </h2>
           </div>
-
-          <div className="editorial-card-subtle p-3.5 flex flex-col justify-center">
-            <span className="text-xs text-[var(--ink-secondary)]">Projected 260-Session Finish</span>
-            <span className="font-mono-meta text-sm font-semibold text-[var(--sage-strong)] mt-0.5">
-              {formatLongDate(projectedFinish)}
-            </span>
-            <span className="font-mono-meta text-[11px] text-[var(--ink-muted)] mt-0.5">
-              Grace offset: +{state.settings.graceDaysShifted} days
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            id="settings-recalibrate-today-btn"
-            type="button"
-            onClick={() => {
-              recalibrateScheduleToToday();
-              setStatusBanner({
-                type: 'success',
-                message: `Recalibrated cleanly—Session ${nextUncompletedSessionNumber} is now anchored to today.`,
-              });
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-meta text-[11px] font-semibold border"
+            style={{
+              backgroundColor: 'var(--sage-soft)',
+              borderColor: 'var(--sage-border)',
+              color: 'var(--sage-strong)',
             }}
+          >
+            <Shield className="h-3 w-3" />
+            {streak.protectorsAvailable}/{streak.maxProtectors} shields ready
+          </span>
+        </div>
+
+        <p className="text-xs sm:text-sm text-[var(--ink-secondary)] prose-editorial">
+          Selah365 intentionally removes ideal calendar dates and “falling behind” counters. Every
+          session waits patiently for you. Complete any <strong>1 activity</strong> on a day
+          (reading a chapter, flipping 1 study card, watching a video, or praying Scripture) to keep
+          your streak alive—with up to <strong>2 automatic streak protectors</strong> for rest days.
+        </p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono-meta text-xs">
+          <div className="editorial-card-subtle p-3">
+            <div className="text-[var(--ink-muted)] text-[10px] uppercase">Current Streak</div>
+            <div className="text-base font-semibold text-[var(--ink)] mt-0.5">
+              {streak.currentStreak} {streak.currentStreak === 1 ? 'day' : 'days'}
+            </div>
+          </div>
+          <div className="editorial-card-subtle p-3">
+            <div className="text-[var(--ink-muted)] text-[10px] uppercase">Best Streak</div>
+            <div className="text-base font-semibold text-[var(--accent-strong)] mt-0.5">
+              {streak.bestStreak} {streak.bestStreak === 1 ? 'day' : 'days'}
+            </div>
+          </div>
+          <div className="editorial-card-subtle p-3">
+            <div className="text-[var(--ink-muted)] text-[10px] uppercase">Active Days</div>
+            <div className="text-base font-semibold text-[var(--sage-strong)] mt-0.5">
+              {streak.totalActiveDays}
+            </div>
+          </div>
+          <div className="editorial-card-subtle p-3">
+            <div className="text-[var(--ink-muted)] text-[10px] uppercase">Protectors</div>
+            <div className="text-base font-semibold text-[var(--sage-strong)] mt-0.5">
+              {streak.protectorsAvailable} / {streak.maxProtectors}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <button
+            id="settings-open-streak-drawer-btn"
+            type="button"
+            onClick={() => setStreakDrawerOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer"
             style={{ backgroundColor: 'var(--sage)' }}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Recalibrate Session {nextUncompletedSessionNumber} to Today
-          </button>
-          <button
-            type="button"
-            onClick={() => shiftScheduleByDays(2)}
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
-          >
-            +2 Grace Days
-          </button>
-          <button
-            type="button"
-            onClick={() => shiftScheduleByDays(7)}
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer"
-          >
-            +7 Days (1 Week Pause)
+            <Flame className="h-3.5 w-3.5" />
+            View 7-Day Rhythm &amp; Streak Details
           </button>
         </div>
       </section>

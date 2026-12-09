@@ -149,7 +149,9 @@ export interface GamificationSummary {
 export function computeGamificationSummary(
   state: SelahStorageState,
   completedSessionsCount: number,
-  completedChaptersCount: number
+  completedChaptersCount: number,
+  streakBestDays = 0,
+  totalActiveDays = 0
 ): GamificationSummary {
   const quizCorrectCount = Object.values(state.sessions).filter((s) => s.quizCorrect).length;
   const reflectionsCount = Object.values(state.sessions).filter(
@@ -196,6 +198,12 @@ export function computeGamificationSummary(
       title: 'First Footstep',
       description: 'Complete your first daily reading session.',
       unlocked: completedSessionsCount >= 1,
+    },
+    {
+      id: 'steady-rhythm',
+      title: 'Steady Rhythm',
+      description: 'Build a 5-day streak (protectors included) or log 5 active days.',
+      unlocked: streakBestDays >= 5 || totalActiveDays >= 5,
     },
     {
       id: 'week-one',

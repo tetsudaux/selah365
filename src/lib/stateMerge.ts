@@ -8,6 +8,7 @@ import type {
   WeeklyReviewProgress,
 } from '../types';
 import { CURRENT_SCHEMA_VERSION } from './storage';
+import { mergeActivityLogs } from './streakEngine';
 
 /**
  * Removes device-local third-party API keys before pushing state to Cloud Firestore.
@@ -221,5 +222,6 @@ export function mergeSelahStates(
     lectioLogs,
     drillsCompletedCount: Math.max(local.drillsCompletedCount, cloud.drillsCompletedCount),
     bonusXp: Math.max(local.bonusXp, cloud.bonusXp),
+    activityLog: mergeActivityLogs(local.activityLog, cloud.activityLog),
   };
 }
